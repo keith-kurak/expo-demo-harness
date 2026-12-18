@@ -411,6 +411,126 @@ await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_00
       ],
     },
   },
+  {
+    id: 'observe',
+    title: 'Expo Observe with synthetic traffic',
+    tagline:
+      'Three times a day, three Agent Sessions use the app on Expo Simulators like three different people. Expo Observe records launches, route timings, events and errors, so the dashboard always has fresh data.',
+    services: ['Expo Observe', 'EAS Workflows', 'Agent Sessions', 'Expo Simulators', 'Repack'],
+    duration: 'About 10 minutes live',
+    trigger: 'Schedule (3× a day) or manual run',
+    sources: [{ label: 'demo:observe', kind: 'issue' }],
+    steps: [
+      {
+        title: 'Observe is two lines in the root layout',
+        body: [
+          'Observe.configure turns on the Expo Router integration: per-route render and interaction times. ObserveRoot adds an error boundary that reports render errors with the component stack.',
+          'Startup metrics (cold launch, TTI, bundle load), unhandled JavaScript errors and native crashes need no extra code. Screens call markInteractive() when they are ready.',
+        ],
+        visual: {
+          type: 'code',
+          file: 'src/app/_layout.tsx',
+          language: 'tsx',
+          code: `Observe.configure({
+  integrations: { "expo-router": true },
+});
+
+export default function RootLayout() {
+  return (
+    <ObserveRoot
+      errorBoundaryFallback={({ error, resetError }) => (
+        <ErrorFallback error={error} onRetry={resetError} />
+      )}
+    >
+      <TabLayout />
+    </ObserveRoot>
+  );
+}`,
+        },
+        files: [
+          { path: 'src/app/_layout.tsx', note: 'Observe.configure and ObserveRoot' },
+          { path: 'src/app/admin.tsx', note: 'Observe.logEvent, Observe.reportError and the "Send events now" row' },
+        ],
+      },
+      {
+        title: 'A schedule starts three simulated users',
+        body: [
+          'observe-traffic.yml runs three times a day. It reuses the preview build by fingerprint and repacks the latest JavaScript, so the traffic always runs the code on main.',
+          'Three agent jobs start in parallel, one per device: a planner on iPhone 17, a reviewer on iPhone Duo, and a tinkerer on iPhone 17 Pro.',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/observe-traffic.yml',
+          trigger: 'schedule: 0 2,10,18 * * *',
+          jobs: [
+            { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
+            { id: 'get_build', name: 'Find a matching build', kind: 'build', needs: ['fingerprint'] },
+            { id: 'repack_ios', name: 'Repack', kind: 'repack', needs: ['get_build'] },
+            { id: 'planner', name: 'Planner · iPhone 17', kind: 'agent', needs: ['repack_ios'] },
+            { id: 'reviewer', name: 'Reviewer · iPhone Duo', kind: 'agent', needs: ['repack_ios'] },
+            { id: 'tinkerer', name: 'Tinkerer · iPhone 17 Pro', kind: 'agent', needs: ['repack_ios'] },
+            { id: 'report', name: 'Post the Observe summary', kind: 'custom', needs: ['planner', 'reviewer', 'tinkerer'] },
+          ],
+        },
+      },
+      {
+        title: 'Each agent uses the app in its own way',
+        body: [
+          'Each agent gets a persona and a list of actions, and picks 8 to 14 of them at random. The planner adds and checks tasks. The reviewer moves between the Tasks and Done tabs. The tinkerer loads demo data presets and sometimes reports a handled error.',
+          'At the end, each agent taps "Send events now" on the Admin tab, because Observe sends events when the app goes to the background, and a simulator session can end without that.',
+          'Each simulator session keeps its recording and taps on expo.dev (tag observe-traffic).',
+        ],
+        visual: {
+          type: 'phones',
+          caption: 'Three personas, three devices (stylized)',
+          phones: [
+            { label: 'Planner · iPhone 17', title: 'Tasks', rows: ['4 tasks to do', 'Add a task', 'Buy groceries', 'Call the dentist', 'Water the plants', 'Plan the team offsite'], highlight: [5] },
+            { label: 'Reviewer · iPhone Duo', title: 'Done', rows: ['Pay the rent', 'Book an oil change', 'Return library books', 'Copy spare keys'], highlight: [1] },
+            { label: 'Tinkerer · iPhone 17 Pro', title: 'Admin', rows: ['Expo Observe', 'Send events now', 'Report a handled error', 'Demo data', 'Fresh start · 3 tasks'], highlight: [2] },
+          ],
+        },
+      },
+      {
+        title: 'The summary lands on GitHub',
+        body: [
+          'The report job reads the last 24 hours with eas observe:metrics, eas observe:routes and eas observe:errors, and comments on the demo:observe issue.',
+          'Use it as the "in arrears" evidence. Then open the Observe tab on expo.dev to show the charts, a single session timeline, and the stack trace of the error group.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'issue',
+          match: 'Expo Observe: synthetic traffic',
+          title: 'The newest traffic summary',
+          mock: { author: 'keith-kurak', body: '## 📈 Expo Observe: synthetic traffic\n\n| Metric | Events | Median |\n| --- | --- | --- |\n| cold_launch | 1 | 2.15 s |\n| tti | 1 | 872 ms |' },
+        },
+        files: [{ path: 'scripts/demo/observe-report.mjs', note: 'Reads Observe with eas-cli and posts the summary' }],
+      },
+      {
+        title: 'Ask an agent about production',
+        body: [
+          'The same data is available to coding agents. The eas observe:* commands print JSON, and the Expo MCP server has observe tools (errors, metrics, sessions, routes).',
+          'Try it live in Claude Code: "Which screen is slowest to become interactive this week, and what happened in the session with the slowest cold launch?"',
+        ],
+        visual: {
+          type: 'code',
+          file: 'scripts/demo/observe-report.mjs',
+          language: 'sh',
+          code: `eas observe:metrics tti --days 1 --json
+eas observe:routes --days 1 --json
+eas observe:errors --days 7 --json
+eas observe:session <session-id> --json`,
+        },
+      },
+    ],
+    live: {
+      intro: 'Observe data takes a minute or two to arrive. Start the traffic early, or use your own device.',
+      steps: [
+        'Start a traffic run: `eas workflow:run observe-traffic.yml --ref main` (from apps/demo-app). Open a simulator session from the run to watch an agent tap.',
+        'Or install the preview build on a phone, use the app, then tap Admin → "Report a handled error".',
+        'Open the Observe tab of the project on expo.dev: startup metrics, routes, the new error group, and the session timeline.',
+      ],
+    },
+  },
 ];
 
 export const getDemo = (id: string) => DEMOS.find((d) => d.id === id);

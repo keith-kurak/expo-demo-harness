@@ -150,7 +150,7 @@ main { flex: 1; }
 .phones { display: flex; gap: 20px; flex-wrap: wrap; }
 .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .phone { width: 210px; min-height: 420px; border-radius: 32px; border: 8px solid #1d1f24; background: #f2f2f7; color: #111; padding: 26px 12px 12px; position: relative; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
-.phone.real { padding: 0; overflow: hidden; background: #000; min-height: 0; }
+.phone.real { width: 170px; border-width: 6px; border-radius: 26px; padding: 0; overflow: hidden; background: #000; min-height: 0; }
 .phone.real img { width: 100%; display: block; }
 .phone-notch { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 60px; height: 14px; border-radius: 10px; background: #1d1f24; }
 .phone-title { font-weight: 700; font-size: 20px; padding: 4px 4px 6px; }

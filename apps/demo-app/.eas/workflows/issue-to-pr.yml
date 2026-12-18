@@ -56,11 +56,11 @@ jobs:
         - Expo project: appId ${{ app.id }} (@${{ account.name }}/${{ app.slug }})
         - Commit: ${{ github.sha }}
 
-        1. Create one sandbox with sandbox_create: appId above, LINUX, MEDIUM, project source gitRef ${{ github.sha }}, maximum duration 25 minutes, waitForReady true. Run each command below in it with sandbox_exec. The sandbox has the project at its default working directory, with node_modules installed. It has no GitHub or Expo login.
-        2. Read the issue and the request at the end of this prompt. Read CLAUDE.md, then the code that the change touches. Use commands such as `cat`, `sed -n`, `ls`, and `grep -rn`.
+        1. Create one sandbox with sandbox_create: appId above, LINUX, MEDIUM, project source gitRef ${{ github.sha }}, maximum duration 25 minutes, waitForReady true. Run each command below in it with sandbox_exec. It has no GitHub or Expo login. The working directory is the root of a monorepo. The app is in apps/demo-app: run every project command there (`cd apps/demo-app && ...`), and change only files in apps/demo-app. Its node_modules are not installed: run `cd apps/demo-app && npm ci --no-audit --no-fund` before the type check.
+        2. Read the issue and the request at the end of this prompt. Read apps/demo-app/AGENTS.md, then the code that the change touches. Use commands such as `cat`, `sed -n`, `ls`, and `grep -rn`.
         3. Make the smallest change that does what the issue asks. Use the style of the code around the change. To write a file, use a quoted heredoc (`cat > path <<'EOF'`) or a short `node -e` script. Do not change files in .eas, .github, or node_modules.
-        4. If the change needs a new package, run `npx expo install <package>`. Then read the package files in node_modules to learn its API. Do not add packages in another way. 
-        5. Run `npx tsc --noEmit`. Fix each error that your change causes. Do not fix errors that were there before your change.
+        4. If the change needs a new package, run `npx expo install <package>` in apps/demo-app. Then read the package files in node_modules to learn its API. Do not add packages in another way. 
+        5. Run `npx tsc --noEmit` in apps/demo-app. Fix each error that your change causes. Do not fix errors that were there before your change.
         6. Write the file /tmp/agent-output/summary.md (not in the project). Line 1 is a pull request title. Then describe the change in two to five sentences. Tell what a user sees, because an agent tests the pull request on a simulator.
            If you cannot make the change, undo each change to the project files (`git checkout -- . && git clean -fd`). Then write line 1 of the summary as "No change: <reason>".
         7. Save the change: run `mkdir -p /tmp/agent-output && git add -A && git diff --cached --binary > /tmp/agent-output/change.patch && tar -czf /tmp/change.tgz -C /tmp agent-output`.
