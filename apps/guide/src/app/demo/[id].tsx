@@ -1,4 +1,5 @@
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import Head from 'expo-router/head';
 import { useEffect } from 'react';
 
 import { Inline } from '@/components/markdown';
@@ -41,6 +42,9 @@ export default function DemoPage() {
 
   return (
     <div className="demo">
+      <Head>
+        <title>{`${demo.title} · Expo demo harness`}</title>
+      </Head>
       <aside className="steps">
         <Link href="/" className="back">
           ← All demos

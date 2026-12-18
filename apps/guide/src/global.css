@@ -175,3 +175,16 @@ main { flex: 1; }
 .explore-head { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
 .explore-head .push { margin-left: auto; }
 .explore-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.stage, .step-grid > *, .visual { min-width: 0; }
+.markdown { overflow-wrap: break-word; }
+.markdown table, .health-body table { display: block; max-width: 100%; overflow-x: auto; }
+.back { color: var(--accent) !important; }
+@media (max-width: 900px) {
+  .demo { grid-template-columns: minmax(0, 1fr); }
+  .step-grid { grid-template-columns: minmax(0, 1fr); }
+  .pager { gap: 8px; }
+  .pager button { font-size: 13px; }
+  .phone { width: 150px; min-height: 320px; }
+  .phone.real { width: 140px; }
+  .topbar nav a:not(.pill) { display: none; }
+}
