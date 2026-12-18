@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-11T17:13:42.843Z",
+  "createdAt": "2026-12-18T05:14:46.652Z",
   "payload": {
     "actions": [
       {
@@ -42,10 +42,26 @@
       "callIndex": 0,
       "agent": "default"
     },
-    "summary": "I added \"Buy oat milk\" with Add task, then tapped it. It now shows as selected under Recently done. The counter reads 5 of 8 tasks done.",
+    "summary": "I added \"Buy oat milk\" with the Add task button. I tapped it to mark it done. It now shows as selected under \"Recently done\". The counter reads 5 of 8 tasks done.",
     "startPath": "dev.keithco.demoharness",
     "endPath": "dev.keithco.demoharness",
     "endAnchors": [
+      {
+        "role": "text",
+        "name": "63%"
+      },
+      {
+        "role": "text",
+        "name": "5 of 8 tasks done"
+      },
+      {
+        "role": "text",
+        "name": "Buy oat milk"
+      },
+      {
+        "role": "other",
+        "testId": "inputView"
+      },
       {
         "role": "button",
         "name": "I"
@@ -61,30 +77,9 @@
       {
         "role": "key",
         "name": "Padding-Left"
-      },
-      {
-        "role": "key",
-        "name": "Q"
-      },
-      {
-        "role": "key",
-        "name": "W"
-      },
-      {
-        "role": "key",
-        "name": "E"
-      },
-      {
-        "role": "key",
-        "name": "R"
       }
     ],
     "goneAnchors": [
-      {
-        "role": "other",
-        "name": "57%",
-        "value": "57%"
-      },
       {
         "role": "text",
         "name": "57%"
@@ -98,24 +93,19 @@
         "name": "Return library books"
       },
       {
-        "role": "listitem",
-        "name": "3 tasks to do, 4 of 7 tasks done, 57%"
-      },
-      {
-        "role": "other",
-        "name": "3 tasks to do, 4 of 7 tasks done, 57%"
-      },
-      {
         "role": "button",
         "name": "3 tasks to do, 4 of 7 tasks done, 57%",
         "value": "57%"
       },
       {
-        "role": "listitem",
-        "name": "Return library books"
+        "role": "button",
+        "name": "Return library books",
+        "states": [
+          "selected"
+        ]
       }
     ],
-    "endWaitMs": 14215,
+    "endWaitMs": 12018,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
@@ -123,7 +113,7 @@
       "platform": "ios",
       "engineName": "mobile",
       "engineSpiVersion": 1,
-      "appIdentity": "e6440b49d646cdd8bcdfaa70e69e807a638c06616e05cb1714e3bcfe434f2289",
+      "appIdentity": "9e12a7f2a23974ebe3fe0da99e22f663143700e61d2f323c6d249d82f2d7367a",
       "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   }
