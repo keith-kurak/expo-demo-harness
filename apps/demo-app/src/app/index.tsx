@@ -96,7 +96,9 @@ export default function TasksScreen() {
           />
         </FieldGroup.Section>
 
-        <FieldGroup.Section title="To do">
+        <FieldGroup.Section
+          title={active.length === 0 ? "To do" : `To do (${active.length})`}
+        >
           {active.length === 0 ? (
             <ListItem>
               <Text>Nothing left to do.</Text>
