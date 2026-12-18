@@ -27,6 +27,7 @@ export type Visual =
   | { type: 'workflow'; file: string; trigger: string; jobs: WorkflowJob[] }
   | { type: 'screenshots'; on: 'issue' | 'pr'; match: string; caption: string; mock: PhoneMock[] }
   | { type: 'phones'; caption: string; phones: PhoneMock[] }
+  | { type: 'explore'; caption: string; fallback: PhoneMock[] }
   | { type: 'code'; file: string; language: string; code: string };
 
 export type CommentMock = { author: string; bot?: boolean; body: string };
@@ -123,12 +124,12 @@ export const DEMOS: Demo[] = [
         title: 'Before and after, screen by screen',
         body: [
           'Explore captures only the screens that the PR can affect (exploration.scope: changes). The report pairs each screen before and after, and marks the pixels that changed.',
-          'Open the report from the PR comment to show the real captures.',
+          'The captures below come from the last run\'s report. Open the report to show the pixel diff and the accessibility changes.',
         ],
         visual: {
-          type: 'phones',
-          caption: 'Done tab, before and after (stylized)',
-          phones: [
+          type: 'explore',
+          caption: 'Done tab, before and after',
+          fallback: [
             { label: 'Before · main', title: 'Completed', rows: [...DONE_ROWS, 'Every task you check appears here, newest first. Uncheck one to move it back to To do.'], highlight: [] },
             { label: 'After · PR', title: 'Finished', rows: [...DONE_ROWS, 'Checked tasks land here, newest first.'], highlight: [-1, 4] },
           ],

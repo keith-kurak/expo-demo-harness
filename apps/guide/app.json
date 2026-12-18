@@ -8,7 +8,7 @@
     "scheme": "demoguide",
     "userInterfaceStyle": "automatic",
     "web": {
-      "output": "single",
+      "output": "server",
       "favicon": "./assets/images/favicon.png",
       "bundler": "metro"
     },

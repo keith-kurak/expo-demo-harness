@@ -3,6 +3,8 @@
 // the agent's real screenshots). Otherwise it shows a labeled mock.
 import { Markdown } from '@/components/markdown';
 import { fileUrl, REPO, type CommentMock, type PhoneMock, type Visual, type WorkflowJob } from '@/demos';
+import { useEffect, useState } from 'react';
+
 import { findComment, timeAgo, type Comment, type Evidence } from '@/lib/github';
 
 export function StepVisual({ visual, evidence }: { visual: Visual; evidence?: Evidence }) {
@@ -19,6 +21,8 @@ export function StepVisual({ visual, evidence }: { visual: Visual; evidence?: Ev
       return <WorkflowGraph visual={visual} evidence={evidence} />;
     case 'phones':
       return <Phones caption={visual.caption} phones={visual.phones} mock />;
+    case 'explore':
+      return <ExploreCaptures caption={visual.caption} fallback={visual.fallback} evidence={evidence} />;
     case 'screenshots': {
       const comment = findComment(evidence, visual.on, visual.match);
       const shots = comment ? [...comment.body.matchAll(/<img src="([^"]+)"[^>]*alt="([^"]*)"/g)].map((m) => ({ src: m[1].replace(/&amp;/g, '&'), alt: m[2] })) : [];
@@ -282,3 +286,76 @@ function Phones({ caption, phones, mock }: { caption: string; phones: PhoneMock[
 }
 
 export const repoUrl = `https://github.com/${REPO}`;
+
+type ExploreScreen = {
+  id: string;
+  route: string;
+  colorScheme: string;
+  description: string;
+  mismatch?: number;
+  headImage?: string;
+  baseImage?: string;
+  viewerUrl?: string;
+};
+
+const REPORT_PATTERN = /https:\/\/[\w-]+(?:--[\w-]+)?\.expo\.app\/p\/[A-Za-z0-9]+/;
+
+// The real before/after captures of the last Explore run, read through the
+// guide's /api/explore route. Falls back to a stylized mock.
+function ExploreCaptures({ caption, fallback, evidence }: { caption: string; fallback: PhoneMock[]; evidence?: Evidence }) {
+  const report = evidence?.prComments.map((c) => c.body.match(REPORT_PATTERN)?.[0]).filter(Boolean).pop();
+  const [screens, setScreens] = useState<ExploreScreen[] | undefined>();
+  useEffect(() => {
+    if (!report) return;
+    let live = true;
+    fetch(`/api/explore?report=${encodeURIComponent(report)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => live && setScreens(data.screens ?? []))
+      .catch(() => live && setScreens([]));
+    return () => {
+      live = false;
+    };
+  }, [report]);
+
+  if (!report || !screens?.length) {
+    return <Phones caption={`${caption} (stylized)${report && !screens ? ' · loading the report…' : ''}`} phones={fallback} mock />;
+  }
+  return (
+    <figure className="visual">
+      {screens.slice(0, 2).map((s) => (
+        <div key={s.id} className="explore-pair">
+          <div className="explore-head">
+            <code>{s.route}</code> · {s.colorScheme} · {typeof s.mismatch === 'number' ? `${s.mismatch}% of pixels changed` : 'changed'}
+            {s.viewerUrl ? (
+              <a className="push" href={s.viewerUrl} target="_blank" rel="noreferrer">
+                Open in the report ↗
+              </a>
+            ) : null}
+          </div>
+          <div className="phones">
+            {[
+              ['Before', s.baseImage],
+              ['After', s.headImage],
+            ].map(([label, src]) =>
+              src ? (
+                <div key={label} className="phone-wrap">
+                  <a className="phone real" href={src} target="_blank" rel="noreferrer">
+                    <img src={src} alt={`${label}: ${s.route}`} />
+                  </a>
+                  <div className="phone-label">{label}</div>
+                </div>
+              ) : null,
+            )}
+          </div>
+          <div className="explore-desc">{s.description}</div>
+        </div>
+      ))}
+      <figcaption>
+        <Badge real /> {caption} · from the{' '}
+        <a href={report} target="_blank" rel="noreferrer">
+          Explore report
+        </a>
+      </figcaption>
+    </figure>
+  );
+}

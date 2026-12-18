@@ -171,3 +171,7 @@ main { flex: 1; }
   .topbar { padding: 10px 16px; }
   .page { padding: 28px 16px 60px; }
 }
+.explore-pair { margin-bottom: 18px; }
+.explore-head { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+.explore-head .push { margin-left: auto; }
+.explore-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
