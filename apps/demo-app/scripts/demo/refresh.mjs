@@ -9,7 +9,7 @@
 //
 // Usage: node scripts/demo/refresh.mjs [all | <scenario id>,...] [--cleanup-only]
 import { assertConfig, ensureLabels, gh, repository, today } from './gh.mjs';
-import { LABELS, RUN_LABEL, SCENARIOS } from './scenarios.mjs';
+import { EXTRA_CLEANUP_LABELS, LABELS, RUN_LABEL, SCENARIOS } from './scenarios.mjs';
 
 const args = process.argv.slice(2);
 const cleanupOnly = args.includes('--cleanup-only');
@@ -31,6 +31,7 @@ const summary = [];
 
 // 1. Close the open evidence of the scenarios that run again.
 const scenarioLabels = new Set(ids.map((id) => SCENARIOS[id].labels.find((l) => l !== RUN_LABEL)));
+if (selection === 'all') EXTRA_CLEANUP_LABELS.forEach((l) => scenarioLabels.add(l));
 const open = await gh('GET', `{repo}/issues?state=open&labels=${RUN_LABEL}&per_page=100`);
 for (const item of open) {
   const labels = item.labels.map((l) => l.name);

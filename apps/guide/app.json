@@ -22,6 +22,16 @@
     "owner": "keithco",
     "platforms": [
       "web"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "340de8b7-3054-4f76-80b7-fd5db5525283"
+      }
+    }
   }
 }

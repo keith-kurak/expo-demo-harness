@@ -1,0 +1,145 @@
+name: Observe traffic
+
+# Synthetic usage for the Expo Observe demo. Three Agent Sessions each use the
+# app on their own Expo Simulator, like three different people, with random
+# choices. Expo Observe records their launches, route timings, custom events
+# and (sometimes) a handled error. The report job posts a summary of the last
+# 24 hours on the GitHub issue labeled demo:observe.
+#
+#   eas workflow:run observe-traffic.yml --ref main
+
+on:
+  schedule:
+    - cron: '0 2,10,18 * * *' # three times a day
+  workflow_dispatch: {}
+
+concurrency:
+  cancel_in_progress: false
+  group: observe-traffic
+
+jobs:
+  fingerprint:
+    type: fingerprint
+    environment: preview
+
+  get_build:
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      platform: ios
+      profile: preview
+
+  repack_ios:
+    needs: [get_build]
+    if: ${{ needs.get_build.outputs.build_id }}
+    type: repack
+    params:
+      build_id: ${{ needs.get_build.outputs.build_id }}
+
+  build_ios:
+    needs: [get_build]
+    if: ${{ !needs.get_build.outputs.build_id }}
+    type: build
+    params:
+      platform: ios
+      profile: preview
+
+  planner:
+    name: 'Traffic: planner on iPhone 17'
+    after: [repack_ios, build_ios]
+    if: ${{ after.repack_ios.status == 'success' || after.build_ios.status == 'success' }}
+    type: agent
+    params:
+      agent_kind: claude-code
+      max_duration_minutes: 15
+      limits: { builds: 0, concurrent_sandboxes: 1, sandbox_minutes: 0, simulator_minutes: 10 }
+      prompt: |
+        You make realistic usage of a to-do app on a remote iOS Simulator, so that Expo Observe has data to show in a demo. This runs in CI. Do not ask questions. Creating the simulator session is approved.
+
+        - Expo project: appId ${{ app.id }}
+        - Build: ${{ after.repack_ios.outputs.build_id || after.build_ios.outputs.build_id }}
+        - Device: "iPhone 17"
+
+        1. Start one session with simulator_start: appId and build above, platform IOS, deviceIdentifier "iPhone 17", name "Observe traffic planner", tags ["observe-traffic"], maxDurationMinutes 8. Wait with simulator_get until it is IN_PROGRESS.
+        2. You are a person who plans their week. Pick your actions at random; do not repeat the same plan every run. The app has three tabs at the bottom: Tasks, Done and Admin. Do 8 to 14 actions from this list:
+           - Add a task with a short, realistic title (type it in "What needs doing?", then tap "Add task").
+           - Open "Add with details..." and add a task with details, or cancel it.
+           - Check a task in the To do list to mark it done.
+           - Switch to the Done tab and back.
+           - Scroll the Tasks list.
+        3. Last: open the Admin tab, scroll to the "Expo Observe" section and tap "Send events now". Then stop the session with simulator_stop.
+
+        Use automation_find_view, automation_tap, automation_type and automation_scroll. Take at most 3 screenshots. Your final message is one line that lists what you did.
+
+  reviewer:
+    name: 'Traffic: reviewer on iPhone Duo'
+    after: [repack_ios, build_ios]
+    if: ${{ after.repack_ios.status == 'success' || after.build_ios.status == 'success' }}
+    type: agent
+    params:
+      agent_kind: claude-code
+      max_duration_minutes: 15
+      limits: { builds: 0, concurrent_sandboxes: 1, sandbox_minutes: 0, simulator_minutes: 10 }
+      prompt: |
+        You make realistic usage of a to-do app on a remote iOS Simulator, so that Expo Observe has data to show in a demo. This runs in CI. Do not ask questions. Creating the simulator session is approved.
+
+        - Expo project: appId ${{ app.id }}
+        - Build: ${{ after.repack_ios.outputs.build_id || after.build_ios.outputs.build_id }}
+        - Device: "iPhone Duo"
+
+        1. Start one session with simulator_start: appId and build above, platform IOS, deviceIdentifier "iPhone Duo", name "Observe traffic reviewer", tags ["observe-traffic"], maxDurationMinutes 8. Wait with simulator_get until it is IN_PROGRESS.
+        2. You are a person who reviews what they finished. Pick your actions at random; do not repeat the same plan every run. The app has three tabs at the bottom: Tasks, Done and Admin. Do 8 to 14 actions from this list:
+           - Open the Done tab and scroll the Completed list.
+           - Uncheck a completed task to move it back to To do, then check it again on the Tasks tab.
+           - Switch between the Tasks and Done tabs several times.
+           - Rarely (about one run in four): tap "Clear history" on the Done tab and confirm.
+        3. Last: open the Admin tab, scroll to the "Expo Observe" section and tap "Send events now". Then stop the session with simulator_stop.
+
+        Use automation_find_view, automation_tap and automation_scroll. Take at most 3 screenshots. Your final message is one line that lists what you did.
+
+  tinkerer:
+    name: 'Traffic: tinkerer on iPhone 17 Pro'
+    after: [repack_ios, build_ios]
+    if: ${{ after.repack_ios.status == 'success' || after.build_ios.status == 'success' }}
+    type: agent
+    params:
+      agent_kind: claude-code
+      max_duration_minutes: 15
+      limits: { builds: 0, concurrent_sandboxes: 1, sandbox_minutes: 0, simulator_minutes: 10 }
+      prompt: |
+        You make realistic usage of a to-do app on a remote iOS Simulator, so that Expo Observe has data to show in a demo. This runs in CI. Do not ask questions. Creating the simulator session is approved.
+
+        - Expo project: appId ${{ app.id }}
+        - Build: ${{ after.repack_ios.outputs.build_id || after.build_ios.outputs.build_id }}
+        - Device: "iPhone 17 Pro"
+
+        1. Start one session with simulator_start: appId and build above, platform IOS, deviceIdentifier "iPhone 17 Pro", name "Observe traffic tinkerer", tags ["observe-traffic"], maxDurationMinutes 8. Wait with simulator_get until it is IN_PROGRESS.
+        2. You are a curious person who tries every screen. Pick your actions at random; do not repeat the same plan every run. The app has three tabs at the bottom: Tasks, Done and Admin. Do 8 to 14 actions from this list:
+           - On the Admin tab, in "Demo data", load a different preset ("Fresh start", "All done", "Empty" or "Default").
+           - Visit the Tasks and Done tabs after a preset change and look at the lists.
+           - Add a task, or check a task.
+           - About one run in three: in the "Expo Observe" section on the Admin tab, tap "Report a handled error" and dismiss the alert.
+           Never tap "Throw an unhandled error", "Switch", "Surf" or "Reset to build channel".
+        3. Last: on the Admin tab, in "Demo data", load "Default" again. Then tap "Send events now" in the "Expo Observe" section. Then stop the session with simulator_stop.
+
+        Use automation_find_view, automation_tap, automation_type and automation_scroll. Take at most 3 screenshots. Your final message is one line that lists what you did.
+
+  report:
+    name: Post the Observe summary
+    after: [planner, reviewer, tinkerer]
+    environment: preview # GITHUB_TOKEN
+    env:
+      LANES: 'planner (iPhone 17)=${{ after.planner.status }};reviewer (iPhone Duo)=${{ after.reviewer.status }};tinkerer (iPhone 17 Pro)=${{ after.tinkerer.status }}'
+      WORKFLOW_URL: ${{ workflow.url }}
+      GITHUB_REPOSITORY: ${{ github.repository || '' }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner || '' }}
+    steps:
+      - uses: eas/checkout
+      # eas observe:* reads the app config, which needs node_modules
+      - uses: eas/install_node_modules
+      - name: Summarize the last 24 hours and comment
+        run: |
+          # Events can take a minute to arrive after the last flush.
+          sleep 60
+          node scripts/demo/observe-report.mjs

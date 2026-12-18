@@ -11,9 +11,14 @@ export const LABELS = [
   { name: RUN_LABEL, color: 'ededed', description: 'Opened by the weekly demo refresh. Closed by the next refresh.' },
   { name: 'demo:explore', color: '5319e7', description: 'Demo: Expo Explore visual review' },
   { name: 'demo:issue-to-pr', color: '0e8a16', description: 'Demo: issue to PR with an Agent Session' },
+  { name: 'demo:observe', color: '1d76db', description: 'Demo: Expo Observe with synthetic traffic' },
   { name: 'agent-verify', color: 'fbca04', description: 'Starts pr-verify.yml: agents test the PR on simulators' },
   { name: 'demo-health', color: 'b60205', description: 'Daily health check of the demo connections and keys' },
 ];
+
+// Labels of evidence that another workflow makes (observe-traffic.yml). A full
+// refresh closes it too; the next run of that workflow opens a new issue.
+export const EXTRA_CLEANUP_LABELS = ['demo:observe'];
 
 export const SCENARIOS = {
   // Visual review: a PR with a small, visible copy change on the Done tab.

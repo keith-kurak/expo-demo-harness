@@ -59,6 +59,7 @@ const evidence = [
   { name: 'e2e smoke', label: 'demo:explore', expect: /e2e smoke[\s\S]*PASS/ },
   { name: 'Issue to PR', label: 'demo:issue-to-pr', expect: /The agent opened/, issueOnly: true },
   { name: 'Agent verification', label: 'demo:issue-to-pr', expect: /Agent verification: (PASS|FAIL|INCONCLUSIVE)/, prOnly: true },
+  { name: 'Observe traffic', label: 'demo:observe', expect: /Expo Observe: synthetic traffic/, issueOnly: true },
 ];
 if (githubOk) {
   for (const item of evidence) {

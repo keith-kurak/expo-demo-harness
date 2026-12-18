@@ -164,6 +164,14 @@ const TEST_ERROR_MESSAGE = "Test error from the Admin tab";
 function ObserveSection() {
   const colors = useTheme();
 
+  // Events dispatch when the app backgrounds. A cloud simulator session can
+  // end without that, so the traffic agents (observe-traffic.yml) flush here.
+  const flush = async () => {
+    Observe.logEvent("admin.events_flushed", {});
+    await Observe.dispatchEvents();
+    Alert.alert("Events sent", "Queued Expo Observe events were sent.");
+  };
+
   const reportHandled = async () => {
     Observe.reportError(new Error(`${TEST_ERROR_MESSAGE} (handled)`));
     // Errors dispatch when the app backgrounds; flush now so the
@@ -198,6 +206,13 @@ function ObserveSection() {
 
   return (
     <FieldGroup.Section title="Expo Observe">
+      <ListItem
+        supportingText="Observe.dispatchEvents, without an error"
+        trailing={<Text textStyle={{ color: colors.tint }}>Send</Text>}
+        onPress={flush}
+      >
+        <Text>Send events now</Text>
+      </ListItem>
       <ListItem
         supportingText="Observe.reportError, flushed at once"
         trailing={<Text textStyle={{ color: colors.tint }}>Send</Text>}
