@@ -1,0 +1,416 @@
+// The demo catalog. Each demo is a walkthrough of a finished run ("in
+// arrears") plus the steps to start it live. The evidence comes from GitHub:
+// the newest issue or PR with the demo's label. scripts/demo/scenarios.mjs in
+// apps/demo-app opens those every week (refresh-demos.yml).
+
+export const REPO = 'keith-kurak/expo-demo-harness';
+export const APP_DIR = 'apps/demo-app';
+export const EXPO_PROJECT = 'https://expo.dev/accounts/keithco/projects/expo-demo-harness';
+
+export const fileUrl = (path: string) =>
+  `https://github.com/${REPO}/blob/main/${path.startsWith('/') ? path.slice(1) : `${APP_DIR}/${path}`}`;
+
+export type Source = { label: string; kind: 'issue' | 'pr' };
+
+export type WorkflowJob = {
+  id: string;
+  name: string;
+  kind: 'github' | 'custom' | 'agent' | 'build' | 'fingerprint' | 'repack' | 'simulator';
+  needs?: string[];
+  note?: string;
+};
+
+export type Visual =
+  | { type: 'issue' }
+  | { type: 'pr' }
+  | { type: 'comment'; on: 'issue' | 'pr'; match: string; title: string; mock?: CommentMock }
+  | { type: 'workflow'; file: string; trigger: string; jobs: WorkflowJob[] }
+  | { type: 'screenshots'; on: 'issue' | 'pr'; match: string; caption: string; mock: PhoneMock[] }
+  | { type: 'phones'; caption: string; phones: PhoneMock[] }
+  | { type: 'code'; file: string; language: string; code: string };
+
+export type CommentMock = { author: string; bot?: boolean; body: string };
+export type PhoneMock = { label: string; title: string; rows: string[]; highlight?: number[] };
+
+export type Step = {
+  title: string;
+  body: string[];
+  visual: Visual;
+  files?: { path: string; note: string }[];
+};
+
+export type Demo = {
+  id: string;
+  title: string;
+  tagline: string;
+  services: string[];
+  duration: string;
+  trigger: string;
+  sources: Source[];
+  status?: 'ready' | 'planned';
+  steps: Step[];
+  live: { intro: string; steps: string[] };
+};
+
+// The default seed in apps/demo-app/src/state/seed.ts
+const TODO_ROWS = ['Buy groceries', 'Call the dentist', 'Water the plants'];
+const DONE_ROWS = ['Pay the rent', 'Book an oil change', 'Return library books', 'Copy spare keys'];
+
+export const DEMOS: Demo[] = [
+  {
+    id: 'explore',
+    title: 'Visual review with Expo Explore',
+    tagline:
+      'Comment /explore on a pull request. EAS builds both sides, captures every changed screen on Expo Simulators, and an Agent Session reviews the before/after screenshots.',
+    services: ['EAS Workflows', 'Expo Explore', 'EAS Build + fingerprint', 'Expo Simulators', 'EAS Hosting', 'Agent Sessions'],
+    duration: 'About 10 minutes live',
+    trigger: 'Comment /explore on a PR',
+    sources: [{ label: 'demo:explore', kind: 'pr' }],
+    steps: [
+      {
+        title: 'A pull request changes the UI',
+        body: [
+          'The weekly refresh opens this PR. It renames the Completed section on the Done tab to Finished and makes the footer shorter.',
+          'Nobody has looked at the change on a device yet. A reviewer sees only the diff.',
+        ],
+        visual: { type: 'pr' },
+        files: [
+          { path: 'src/app/done.tsx', note: 'The screen that the PR changes' },
+          { path: 'scripts/demo/scenarios.mjs', note: 'The scripted change that the weekly refresh makes' },
+        ],
+      },
+      {
+        title: 'A reviewer comments /explore',
+        body: [
+          'The comment starts an EAS Workflow through the Expo GitHub app. There is no GitHub Actions setup and no repository secret.',
+          'Only people with write access (OWNER, MEMBER, COLLABORATOR) can start a run, because a run uses build and simulator minutes.',
+          'The workflow answers at once with a link to the run.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'Capturing the screens',
+          title: 'The workflow acknowledges the request',
+          mock: { author: 'expo', bot: true, body: '### Expo Explore\n⏳ Capturing the screens this PR changes, before and after. The report will appear in a new comment in about 10 minutes.' },
+        },
+        files: [{ path: '.eas/workflows/explore.yml', note: 'on.pull_request_comment with an if: condition' }],
+      },
+      {
+        title: 'The workflow builds, captures and hosts the report',
+        body: [
+          'The explore job finds where the PR left main, then runs expo-explore capture for both sides.',
+          'Explore reuses a build when the native fingerprint has not changed, and repacks the JavaScript of each side. Then it opens each changed screen on Expo Simulators, in light and dark mode.',
+          'The before/after report is hosted on EAS Hosting behind a token-gated link.',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/explore.yml',
+          trigger: 'pull_request_comment: /explore',
+          jobs: [
+            { id: 'started', name: 'Acknowledge', kind: 'github' },
+            { id: 'explore', name: 'Capture before and after', kind: 'custom', note: 'build or reuse · repack · simulators · hosting' },
+            { id: 'ai_review', name: 'AI review of the visual changes', kind: 'agent', needs: ['explore'] },
+            { id: 'ai_review_result', name: 'Read the AI review', kind: 'custom', needs: ['ai_review'] },
+            { id: 'report', name: 'Post the report', kind: 'github', needs: ['explore', 'ai_review_result'] },
+          ],
+        },
+        files: [
+          { path: '.expo-explore/config.yaml', note: 'What Explore captures, on which device, and where the report is hosted' },
+          { path: 'eas.json', note: 'The explore build profile: iOS simulator build, explore environment with no secrets' },
+        ],
+      },
+      {
+        title: 'Before and after, screen by screen',
+        body: [
+          'Explore captures only the screens that the PR can affect (exploration.scope: changes). The report pairs each screen before and after, and marks the pixels that changed.',
+          'Open the report from the PR comment to show the real captures.',
+        ],
+        visual: {
+          type: 'phones',
+          caption: 'Done tab, before and after (stylized)',
+          phones: [
+            { label: 'Before · main', title: 'Completed', rows: [...DONE_ROWS, 'Every task you check appears here, newest first. Uncheck one to move it back to To do.'], highlight: [] },
+            { label: 'After · PR', title: 'Finished', rows: [...DONE_ROWS, 'Checked tasks land here, newest first.'], highlight: [-1, 4] },
+          ],
+        },
+      },
+      {
+        title: 'An Agent Session reviews the screenshots',
+        body: [
+          'A type: agent job runs Claude Code with the account\'s connection. It has no shell. It works in an Expo sandbox through Expo MCP tools, with a Runner-role token and a budget of 0 builds and 0 simulator minutes.',
+          'It downloads each before/after screenshot, looks at them, reads the PR description and the source files, and decides for each screen: intended, or possible regression.',
+          'The report job posts one sticky comment with the report link and the AI review.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'Open the before/after report|No screen changes found|did not finish',
+          title: 'The result on the PR',
+          mock: { author: 'expo', bot: true, body: '### Expo Explore\n**2 screens changed.** Open the before/after report\n\n**AI review:** The changes match the PR description.\n- `/done`: intended. The section title now reads "Finished".' },
+        },
+      },
+    ],
+    live: {
+      intro: 'A live run takes about 10 minutes. Start it at the beginning of the talk, show the finished run above, then come back to the live one.',
+      steps: [
+        'Open any PR that changes a screen in apps/demo-app, or start a fresh one: `eas workflow:run refresh-demos.yml --ref main -F demos=explore` (from apps/demo-app).',
+        'Comment `/explore` on the PR.',
+        'Open the "Follow the run" link in the first comment to watch the jobs on expo.dev.',
+        'When the second comment appears, open the report and read the AI review.',
+      ],
+    },
+  },
+  {
+    id: 'issue-to-pr',
+    title: 'Issue to PR with an Agent Session',
+    tagline:
+      'Comment /agent on an issue. A managed Agent Session makes the change in an Expo sandbox, and the workflow opens a PR that starts agent verification and the e2e smoke.',
+    services: ['EAS Workflows', 'Agent Sessions', 'Expo sandboxes'],
+    duration: 'About 5–10 minutes live',
+    trigger: 'Comment /agent on an issue',
+    sources: [
+      { label: 'demo:issue-to-pr', kind: 'issue' },
+      { label: 'demo:issue-to-pr', kind: 'pr' },
+    ],
+    steps: [
+      {
+        title: 'Someone files an issue',
+        body: [
+          'A feature request, written for a person: show how many tasks are left in the To do section title.',
+          'The weekly refresh files the same issue every Monday, so the demo always has a recent run.',
+        ],
+        visual: { type: 'issue' },
+        files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The issue text that the refresh files' }],
+      },
+      {
+        title: 'A maintainer comments /agent',
+        body: [
+          'The issue_comment trigger starts the workflow from the default branch. Text after /agent goes to the agent as extra guidance.',
+          'The ack job answers at once with a link to the run.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'issue',
+          match: 'An Agent Session is working on this issue',
+          title: 'The workflow acknowledges the request',
+          mock: { author: 'keith-kurak', body: '🤖 An Agent Session is working on this issue. Follow the run.' },
+        },
+        files: [{ path: '.eas/workflows/issue-to-pr.yml', note: 'on.issue_comment with an OWNER/MEMBER/COLLABORATOR check' }],
+      },
+      {
+        title: 'The agent makes the change in a sandbox',
+        body: [
+          'The change job is type: agent. Claude Code creates a Linux sandbox from the latest commit, reads CLAUDE.md and the code, makes the smallest change, and runs tsc.',
+          'It cannot push. It uploads a patch and a summary as a sandbox artifact, inside the limits that the job sets (sandbox minutes, 0 builds, 0 simulators).',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/issue-to-pr.yml',
+          trigger: 'issue_comment: /agent',
+          jobs: [
+            { id: 'ack', name: 'Answer on the issue', kind: 'custom' },
+            { id: 'change', name: 'Agent makes the change in a sandbox', kind: 'agent' },
+            { id: 'open_pr', name: 'Open the pull request', kind: 'custom', needs: ['change'], note: 'download artifact · apply patch · push · open PR' },
+          ],
+        },
+      },
+      {
+        title: 'A normal job opens the PR',
+        body: [
+          'open_pr downloads the artifact, applies the patch to the default branch, and refuses changes to .eas or .github.',
+          'It pushes agent-session/issue-<n>, opens the PR with "Closes #<n>", and adds the agent-verify label. The label starts the next demo: agents test the PR on simulators.',
+        ],
+        visual: { type: 'pr' },
+        files: [
+          { path: '.eas/agents/open-agent-session-pr.sh', note: 'Applies the patch and opens the PR' },
+          { path: '.eas/agents/github.mjs', note: 'The small GitHub REST client the jobs use' },
+        ],
+      },
+      {
+        title: 'The issue links to the PR',
+        body: ['The workflow reports back on the issue. From here, continue with the "Agents verify a PR on simulators" demo, which uses this PR.'],
+        visual: {
+          type: 'comment',
+          on: 'issue',
+          match: 'The agent opened',
+          title: 'The workflow reports back',
+          mock: { author: 'keith-kurak', body: '## Issue to PR (Agent Session)\n\nThe agent opened a pull request.' },
+        },
+      },
+    ],
+    live: {
+      intro: 'Use the issue from the last refresh, or file a new one.',
+      steps: [
+        'Open a new issue that asks for a small, visible change in the app.',
+        'Comment `/agent` (optionally with guidance, for example `/agent keep it small`).',
+        'Follow the run link. The PR appears in about 5–10 minutes, with the agent-verify label.',
+      ],
+    },
+  },
+  {
+    id: 'pr-verify',
+    title: 'Agents verify a PR on simulators',
+    tagline:
+      'The agent-verify label (or a /verify comment) starts two Agent Sessions. They read the diff and test the change as a user would, on an iPhone and an iPhone Duo simulator, then post screenshots and a verdict.',
+    services: ['EAS Workflows', 'Agent Sessions', 'Expo Simulators', 'EAS Build + fingerprint', 'Repack'],
+    duration: 'About 10 minutes live',
+    trigger: 'agent-verify label or /verify comment',
+    sources: [{ label: 'demo:issue-to-pr', kind: 'pr' }],
+    steps: [
+      {
+        title: 'A PR asks for verification',
+        body: [
+          'The agent-verify label starts the workflow. The issue-to-PR flow adds it to every PR that an agent opens. A /verify comment starts it again.',
+        ],
+        visual: { type: 'pr' },
+        files: [{ path: '.eas/workflows/pr-verify.yml', note: 'on.pull_request_labeled and on.pull_request_comment' }],
+      },
+      {
+        title: 'Fingerprint, then reuse a build',
+        body: [
+          'The fingerprint job hashes the native parts of the project. get-build looks for a preview build with the same hash.',
+          'If one exists, repack swaps in this PR\'s JavaScript in about a minute. Only a native change needs a new build.',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/pr-verify.yml',
+          trigger: 'pull_request_labeled: agent-verify',
+          jobs: [
+            { id: 'diff', name: 'Read the PR diff', kind: 'custom' },
+            { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
+            { id: 'get_build', name: 'Find a matching build', kind: 'build', needs: ['fingerprint'] },
+            { id: 'repack_ios', name: 'Repack (match)', kind: 'repack', needs: ['get_build'] },
+            { id: 'build_ios', name: 'Build (no match)', kind: 'build', needs: ['get_build'] },
+            { id: 'verify_iphone', name: 'Agent on iPhone 17', kind: 'agent', needs: ['diff', 'repack_ios'] },
+            { id: 'verify_duo', name: 'Agent on iPhone Duo', kind: 'agent', needs: ['diff', 'repack_ios'] },
+            { id: 'report', name: 'Read both sessions', kind: 'custom', needs: ['verify_iphone', 'verify_duo'] },
+            { id: 'comment', name: 'Comment on the PR', kind: 'github', needs: ['report'] },
+          ],
+        },
+        files: [{ path: 'eas.json', note: 'The preview profile: an iOS simulator build' }, { path: 'fingerprint.config.js', note: 'What the fingerprint ignores' }],
+      },
+      {
+        title: 'Two agents test the change on simulators',
+        body: [
+          'Each agent gets the diff in its prompt. It starts an Expo Simulator session with the build, then taps, types and takes screenshots with the automation tools.',
+          'The iPhone Duo agent also checks that the layout fits a device with two screen layouts.',
+          'Each session keeps a recording, the taps and the logs on expo.dev.',
+        ],
+        visual: {
+          type: 'screenshots',
+          on: 'pr',
+          match: 'Agent verification',
+          caption: 'Screenshots that the iPhone agent took, in order',
+          mock: [
+            { label: 'Screenshot 1', title: 'Tasks', rows: ['3 tasks to do', 'Add a task', 'To do (3)', ...TODO_ROWS], highlight: [2] },
+            { label: 'Screenshot 2', title: 'Tasks', rows: ['4 tasks to do', 'Add a task', 'To do (4)', ...TODO_ROWS, 'Buy oat milk'], highlight: [2, 7] },
+          ],
+        },
+      },
+      {
+        title: 'One comment with the verdicts',
+        body: [
+          'A normal job downloads each agent\'s verdict artifact and reads both simulator sessions with eas simulator:get. It builds one comment: a verdict per device, the iPhone screenshots, and links to each session.',
+          'It is an on-demand review, not a merge gate. The e2e smoke is the gate.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'Agent verification',
+          title: 'The verdict on the PR',
+          mock: { author: 'expo', bot: true, body: '## ✅ Agent verification: PASS\n\n| Device | Verdict |\n| --- | --- |\n| iPhone | ✅ PASS |\n| iPhone Duo | ✅ PASS |' },
+        },
+        files: [{ path: '.eas/agents/pr-verify-report.mjs', note: 'Builds the comment from the two sessions' }],
+      },
+    ],
+    live: {
+      intro: 'Any open PR in this repo works.',
+      steps: [
+        'Add the `agent-verify` label to a PR, or comment `/verify`.',
+        'Follow the run on expo.dev. Open a simulator session while it runs to watch the agent tap.',
+        'The comment appears in about 10 minutes.',
+      ],
+    },
+  },
+  {
+    id: 'e2e',
+    title: 'Zero-token e2e smoke on every PR',
+    tagline:
+      'Every commit to a PR runs an e2e suite on a hosted Expo Simulator. Agent steps were recorded once and replay from a committed cache, so CI makes zero model calls.',
+    services: ['EAS Workflows', 'Expo Simulators', 'EAS Build + fingerprint', 'Repack'],
+    duration: 'About 5 minutes live',
+    trigger: 'Open or push to a PR',
+    sources: [{ label: 'demo:explore', kind: 'pr' }],
+    steps: [
+      {
+        title: 'A PR is opened or updated',
+        body: ['The pull_request trigger runs on opened, reopened and synchronize, only for changes under apps/demo-app (paths filter).'],
+        visual: { type: 'pr' },
+        files: [{ path: '.eas/workflows/e2e-pr.yml', note: 'The deterministic PR gate' }],
+      },
+      {
+        title: 'The test mixes code and an agent step',
+        body: [
+          'The form is SwiftUI (@expo/ui) with no testIDs, so adding a task is one agent.act() step. The checks after it are normal assertions.',
+          'A person records the agent step once with their Claude Code login. The recording is committed in e2e/.e2e/cache.',
+        ],
+        visual: {
+          type: 'code',
+          file: 'e2e/tests/01-tasks.e2e.ts',
+          language: 'ts',
+          code: `await agent.act('Add a task titled {title} with the Add task button, then mark that task as done.', {
+  params: { title: 'Buy oat milk' },
+});
+
+// The default seed has 7 tasks, 4 done. One new task, done, makes 5 of 8.
+await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_000 });`,
+        },
+        files: [
+          { path: 'e2e/e2e.eas.config.ts', note: 'Hosted Expo Simulators as the device' },
+          { path: 'e2e/tests/01-tasks.e2e.ts', note: 'The smoke test' },
+        ],
+      },
+      {
+        title: 'CI replays the recording with --strict-cache',
+        body: [
+          'The job reuses or builds the app by fingerprint, starts a simulator, and replays the cached agent step. No model API key is needed.',
+          'If the UI drifts from the recording, the run fails with REPLAY_STALE instead of calling a model.',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/e2e-pr.yml',
+          trigger: 'pull_request',
+          jobs: [
+            { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
+            { id: 'get_build', name: 'Find a matching build', kind: 'build', needs: ['fingerprint'] },
+            { id: 'repack_ios', name: 'Repack (match)', kind: 'repack', needs: ['get_build'] },
+            { id: 'build_ios', name: 'Build (no match)', kind: 'build', needs: ['get_build'] },
+            { id: 'e2e_ios', name: 'e2e smoke on Expo Simulators', kind: 'simulator', needs: ['repack_ios'] },
+            { id: 'comment', name: 'Comment on the PR', kind: 'github', needs: ['e2e_ios'] },
+          ],
+        },
+      },
+      {
+        title: 'The result on the PR',
+        body: ['The comment has the verdict and a summary. Traces, video and screenshots are in the e2e-ios artifact of the run.'],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'e2e smoke',
+          title: 'The e2e comment',
+          mock: { author: 'expo', bot: true, body: '## 🧪 e2e smoke (zero model calls)\n\n**Result:** ✅ PASS' },
+        },
+      },
+    ],
+    live: {
+      intro: 'Any PR that touches apps/demo-app starts it.',
+      steps: [
+        'Push a commit to an open PR (or open one).',
+        'Watch the e2e-pr run on expo.dev. The comment appears in about 5 minutes.',
+        'To show a failure: change the "tasks done" text on the Tasks tab. The replay fails with REPLAY_STALE.',
+      ],
+    },
+  },
+];
+
+export const getDemo = (id: string) => DEMOS.find((d) => d.id === id);

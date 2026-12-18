@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Expo Demo Guide",
+    "slug": "expo-demo-harness-guide",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "demoguide",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "owner": "keithco",
+    "platforms": [
+      "web"
+    ]
+  }
+}

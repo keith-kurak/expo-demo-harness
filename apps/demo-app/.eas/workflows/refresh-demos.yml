@@ -33,8 +33,8 @@ jobs:
     env:
       DEMOS: ${{ inputs.demos || 'all' }}
       WORKFLOW_URL: ${{ workflow.url }}
-      GITHUB_REPOSITORY: ${{ github.repository }}
-      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+      GITHUB_REPOSITORY: ${{ github.repository || '' }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner || '' }}
     outputs:
       summary: ${{ steps.run.outputs.summary }}
     steps:

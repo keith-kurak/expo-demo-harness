@@ -40,8 +40,8 @@ jobs:
     env:
       AGENT_STATUS: ${{ after.agent_ping.status }}
       WORKFLOW_URL: ${{ workflow.url }}
-      GITHUB_REPOSITORY: ${{ github.repository }}
-      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+      GITHUB_REPOSITORY: ${{ github.repository || '' }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner || '' }}
     steps:
       - uses: eas/checkout
       - name: Run the checks

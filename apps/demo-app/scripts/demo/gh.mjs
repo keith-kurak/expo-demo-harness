@@ -5,8 +5,20 @@ const token = process.env.GITHUB_TOKEN;
 const rawRepository = process.env.GITHUB_REPOSITORY ?? '';
 const owner = process.env.GITHUB_REPOSITORY_OWNER ?? '';
 
+// A manual `eas workflow:run` without --ref has no GitHub context. Fall back
+// to the repository in package.json.
+import { readFileSync } from 'node:fs';
+const packageRepository = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    return String(pkg.repository ?? '').replace(/^github:/, '');
+  } catch {
+    return '';
+  }
+})();
+
 export const repository =
-  rawRepository.includes('/') || !owner ? rawRepository : `${owner}/${rawRepository}`;
+  (rawRepository.includes('/') || !owner ? rawRepository : `${owner}/${rawRepository}`) || packageRepository;
 
 export function assertConfig() {
   const missing = [];
