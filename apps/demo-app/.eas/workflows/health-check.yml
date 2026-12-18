@@ -1,0 +1,48 @@
+name: Demo health check
+
+# Every day: check that the connections and keys the demos need still work,
+# and that each demo has fresh evidence. The result goes into the GitHub issue
+# labeled demo-health (the guide app shows it too). The run fails when a
+# check fails.
+#
+#   eas workflow:run health-check.yml
+
+on:
+  schedule:
+    - cron: '0 12 * * *' # every day, 12:00 UTC
+  workflow_dispatch: {}
+
+concurrency:
+  cancel_in_progress: true
+  group: health-check
+
+jobs:
+  # The smallest possible Agent Session: it proves that the account's Claude
+  # Code connection works. It may not create sandboxes, builds or simulators.
+  agent_ping:
+    name: Agent Sessions connection
+    type: agent
+    params:
+      agent_kind: claude-code
+      max_duration_minutes: 5
+      limits:
+        builds: 0
+        concurrent_sandboxes: 1
+        sandbox_minutes: 0
+        simulator_minutes: 0
+      prompt: |
+        This is a health check that runs in CI. Do not call any tools. Reply with exactly one word: OK
+
+  report:
+    name: Check keys, connections and evidence
+    after: [agent_ping]
+    environment: preview # GITHUB_TOKEN
+    env:
+      AGENT_STATUS: ${{ after.agent_ping.status }}
+      WORKFLOW_URL: ${{ workflow.url }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: eas/checkout
+      - name: Run the checks
+        run: node scripts/demo/health.mjs

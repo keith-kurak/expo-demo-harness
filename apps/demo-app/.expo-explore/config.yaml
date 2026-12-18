@@ -1,0 +1,27 @@
+mode: deterministic
+app:
+  name: expo-demo-harness
+  platform: ios
+  bundleId: dev.keithco.demoharness
+  easProfile: explore
+  scheme: demotodo
+navigation:
+  provider: expo-router
+device:
+  name: iPhone 17
+exploration:
+  scope: changes
+capture:
+  maxMinutes: 30
+  maxActions: 500
+  appearance: auto
+  launch: screenshot
+  reset: root-link
+  unattributed: publish
+report:
+  preview:
+    hosting: eas
+    # Hosted reports go to this Expo Hosting project. It exists already (shared with
+    # keith-kurak/expo-explore-eas-workflow-demo), so CI never needs to create projects.
+    owner: keithco
+    project: explore-eas-workflow-demo-explore

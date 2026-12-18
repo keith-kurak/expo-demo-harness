@@ -1,0 +1,51 @@
+name: Refresh demo evidence
+
+# Every Monday (and on demand), close last week's demo issues and PRs and start
+# each demo again, so the guide app always links to a recent, finished run.
+# Job logs and simulator recordings expire, so old evidence goes stale.
+#
+#   eas workflow:run refresh-demos.yml                       # all demos
+#   eas workflow:run refresh-demos.yml -F demos=explore      # one demo
+#   eas workflow:run refresh-demos.yml -F demos=cleanup      # only close old evidence
+#
+# The scenarios are in scripts/demo/scenarios.mjs. Needs GITHUB_TOKEN (secret)
+# in the preview environment, with contents, issues and pull requests write.
+
+on:
+  schedule:
+    - cron: '0 11 * * 1' # Mondays 11:00 UTC
+  workflow_dispatch:
+    inputs:
+      demos:
+        type: string
+        description: 'all, cleanup, or a comma-separated list of scenario ids (explore, issue-to-pr)'
+        default: all
+        required: false
+
+concurrency:
+  cancel_in_progress: false
+  group: refresh-demos
+
+jobs:
+  refresh:
+    name: Close old evidence and start each demo
+    environment: preview # GITHUB_TOKEN
+    env:
+      DEMOS: ${{ inputs.demos || 'all' }}
+      WORKFLOW_URL: ${{ workflow.url }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+    outputs:
+      summary: ${{ steps.run.outputs.summary }}
+    steps:
+      - uses: eas/checkout
+      - id: run
+        name: Refresh
+        run: |
+          set -euo pipefail
+          export APP_PATH=$(git rev-parse --show-prefix)
+          if [ "$DEMOS" = cleanup ]; then
+            node scripts/demo/refresh.mjs all --cleanup-only
+          else
+            node scripts/demo/refresh.mjs "$DEMOS"
+          fi

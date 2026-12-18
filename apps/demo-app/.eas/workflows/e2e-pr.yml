@@ -1,0 +1,109 @@
+name: PR e2e smoke (iOS, zero tokens)
+
+# The deterministic PR gate. It runs on each commit of a PR.
+# The e2e suite (e2e/) runs on a hosted Expo Simulator. Agent steps replay
+# from the committed cache (e2e/.e2e/cache) with --strict-cache, so the run
+# makes zero model calls and needs no model API key. If the UI drifts from a
+# recording, the run fails with REPLAY_STALE instead of calling a model.
+# To heal: run `npm --prefix e2e run test:eas` locally (Claude Code login),
+# then commit the changed cache files.
+#
+# Needs no secrets: the token that EAS gives the job starts the simulator, and
+# the github-comment job posts the result with the Expo GitHub app.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    # The repository is a monorepo: only changes to this app start the smoke.
+    paths: ['apps/demo-app/**']
+  workflow_dispatch: {}
+
+defaults:
+  tools:
+    node: '24'
+
+concurrency:
+  cancel_in_progress: true
+  group: ${{ workflow.filename }}-${{ github.ref }}
+
+jobs:
+  fingerprint:
+    type: fingerprint
+    environment: preview
+
+  get_build:
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      platform: ios
+      profile: preview
+
+  repack_ios:
+    needs: [get_build]
+    if: ${{ needs.get_build.outputs.build_id }}
+    type: repack
+    params:
+      build_id: ${{ needs.get_build.outputs.build_id }}
+
+  build_ios:
+    needs: [get_build]
+    if: ${{ !needs.get_build.outputs.build_id }}
+    type: build
+    params:
+      platform: ios
+      profile: preview
+
+  e2e_ios:
+    name: e2e smoke on Expo Simulators
+    after: [repack_ios, build_ios]
+    env:
+      CI: '1'
+      E2E_TELEMETRY_DISABLED: '1'
+      E2E_IOS_BUILD_ID: ${{ after.repack_ios.outputs.build_id || after.build_ios.outputs.build_id }}
+      E2E_SESSION_TAGS: pr-${{ github.event.pull_request.number }}
+      WORKFLOW_URL: ${{ workflow.url }}
+    outputs:
+      payload: ${{ steps.run_e2e.outputs.payload }}
+    steps:
+      - uses: eas/checkout
+      - name: Install e2e dependencies
+        run: npm --prefix e2e ci --no-audit --no-fund
+      - name: Run the e2e suite (strict cache, zero model calls)
+        id: run_e2e
+        outputs: [payload]
+        run: |
+          set +e -u
+          npm --prefix e2e run test:ci 2>&1 | tee /tmp/e2e.log
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" = 0 ]; then VERDICT="✅ PASS"; else VERDICT="❌ FAIL (exit $STATUS)"; fi
+          if grep -q REPLAY_STALE /tmp/e2e.log; then
+            HINT=$'\n\nThe UI changed after a recorded agent step (REPLAY_STALE). Run `npm --prefix e2e run test:eas` locally to record it again, then commit `e2e/.e2e/cache`.'
+          else HINT=""; fi
+          {
+            echo "## 🧪 e2e smoke (zero model calls)"
+            echo
+            echo "**Result:** $VERDICT · build \`$E2E_IOS_BUILD_ID\` · [workflow run]($WORKFLOW_URL) (traces, video and screenshots are in the e2e-ios artifact)$HINT"
+            echo
+            echo "<details><summary>Summary</summary>"
+            echo
+            cat e2e/.e2e/summary.md 2>/dev/null || tail -40 /tmp/e2e.log
+            echo
+            echo "</details>"
+          } > /tmp/comment.md
+          set-output payload "$(cat /tmp/comment.md)"
+          exit "$STATUS"
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: e2e-ios
+          path: e2e/.e2e
+
+  comment:
+    name: Comment on the PR
+    after: [e2e_ios]
+    if: ${{ github.event.pull_request.number }}
+    type: github-comment
+    params:
+      payload: ${{ after.e2e_ios.outputs.payload }}

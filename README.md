@@ -1,5 +1,5 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# demo-harness
+# Expo demo harness
 
-Created in [T3 Code](https://t3.codes).
+Work in progress. See the full README after the first iteration.

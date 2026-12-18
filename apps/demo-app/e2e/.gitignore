@@ -1,0 +1,4 @@
+.e2e/*
+!.e2e/cache/
+node_modules/
+agent-device-recording-*

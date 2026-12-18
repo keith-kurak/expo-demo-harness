@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-11T17:13:42.843Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "type",
+        "summary": "type \"Buy oat milk\" into textbox \"What needs doing?\"",
+        "target": {
+          "role": "textbox",
+          "placeholder": "What needs doing?"
+        },
+        "value": "Buy oat milk"
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Add task\"",
+        "target": {
+          "role": "button",
+          "name": "Add task"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Buy oat milk\" in \"Circle\"",
+        "target": {
+          "role": "button",
+          "name": "Buy oat milk",
+          "within": "Circle"
+        }
+      }
+    ],
+    "executor": {
+      "name": "claude-code",
+      "version": "1"
+    },
+    "recordedFor": {
+      "testId": "tests/01-tasks.e2e.ts::tasks::adds%20a%20task%20and%20marks%20it%20done",
+      "targetId": "ios",
+      "instructionDigest": "31134ac8d29fa6f6f831d242f10f0d8e6c2dd5ed62a798110b54f0d18ce4c64e",
+      "paramsDigest": "471f7c0cf7163a11863f652ed5a7d8670f47a141a71850c5459f82eef6f6c675",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "summary": "I added \"Buy oat milk\" with Add task, then tapped it. It now shows as selected under Recently done. The counter reads 5 of 8 tasks done.",
+    "startPath": "dev.keithco.demoharness",
+    "endPath": "dev.keithco.demoharness",
+    "endAnchors": [
+      {
+        "role": "button",
+        "name": "I"
+      },
+      {
+        "role": "button",
+        "name": "The"
+      },
+      {
+        "role": "button",
+        "name": "I’m"
+      },
+      {
+        "role": "key",
+        "name": "Padding-Left"
+      },
+      {
+        "role": "key",
+        "name": "Q"
+      },
+      {
+        "role": "key",
+        "name": "W"
+      },
+      {
+        "role": "key",
+        "name": "E"
+      },
+      {
+        "role": "key",
+        "name": "R"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "other",
+        "name": "57%",
+        "value": "57%"
+      },
+      {
+        "role": "text",
+        "name": "57%"
+      },
+      {
+        "role": "text",
+        "name": "4 of 7 tasks done"
+      },
+      {
+        "role": "text",
+        "name": "Return library books"
+      },
+      {
+        "role": "listitem",
+        "name": "3 tasks to do, 4 of 7 tasks done, 57%"
+      },
+      {
+        "role": "other",
+        "name": "3 tasks to do, 4 of 7 tasks done, 57%"
+      },
+      {
+        "role": "button",
+        "name": "3 tasks to do, 4 of 7 tasks done, 57%",
+        "value": "57%"
+      },
+      {
+        "role": "listitem",
+        "name": "Return library books"
+      }
+    ],
+    "endWaitMs": 14215,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "655d3988d2d7011e8be486c24f6b1c684a3e9f6a4cb971cc8c8ddfe0be90405d",
+      "platform": "ios",
+      "engineName": "mobile",
+      "engineSpiVersion": 1,
+      "appIdentity": "e6440b49d646cdd8bcdfaa70e69e807a638c06616e05cb1714e3bcfe434f2289",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

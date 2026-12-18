@@ -1,0 +1,16 @@
+{
+  "name": "workshop-todo-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:eas": "e2e run --config e2e.eas.config.ts",
+    "test:ci": "e2e run --config e2e.eas.config.ts --strict-cache"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/claude-agent-acp": "^0.117.1",
+    "@e2e-dev/acp": "^0.1.5",
+    "@e2e-dev/eas": "^0.3.7",
+    "@e2e-dev/mobile": "^0.13.1",
+    "e2e": "^0.26.1"
+  }
+}
