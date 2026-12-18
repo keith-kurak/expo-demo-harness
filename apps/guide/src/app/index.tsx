@@ -1,7 +1,6 @@
 import { Link } from 'expo-router';
 
-import { HealthDetails } from '@/components/health';
-import { DEMOS } from '@/demos';
+import { DEMOS, GROUPS, groupDemos, groupOf, type Demo } from '@/demos';
 
 export default function Home() {
   return (
@@ -9,50 +8,61 @@ export default function Home() {
       <section className="hero">
         <h1>Show Expo services with runs that already finished</h1>
         <p>
-          Each demo below walks through a real run from the last weekly refresh: the issue or PR, the workflow, the
-          simulators, and the result on GitHub. Start a live run at the beginning of a talk, show the finished one, then
-          come back to the live one.
+          Each demo walks through a real run that already finished: the issue or PR, the workflow, the simulators, and
+          the result. Start a live run at the beginning of a talk, show the finished one, then come back to the live
+          one.
         </p>
       </section>
 
       <section className="grid">
-        {DEMOS.map((demo) => (
-          <Link key={demo.id} href={`/demo/${demo.id}`} className={`card ${demo.status === 'planned' ? 'planned' : ''}`}>
+        {GROUPS.map((group) => (
+          <div key={group.id} className="card group-card">
             <div className="card-top">
-              <span className="trigger">{demo.trigger}</span>
-              {demo.status === 'planned' ? <span className="badge badge-mock">Planned</span> : null}
+              <span className="trigger">{group.trigger}</span>
+              <span className="badge badge-mock">Demo group</span>
             </div>
-            <h2>{demo.title}</h2>
-            <p>{demo.tagline}</p>
-            <div className="chips">
-              {demo.services.map((s) => (
-                <span key={s} className="chip">
-                  {s}
-                </span>
+            <Link href={`/group/${group.id}`} className="group-title">
+              <h2>{group.title} →</h2>
+            </Link>
+            <p>{group.tagline}</p>
+            <ol className="group-flows">
+              {groupDemos(group).map((demo) => (
+                <li key={demo.id}>
+                  <Link href={`/demo/${demo.id}`} className="link">{demo.title}</Link>
+                  <span className="muted"> · {demo.trigger}</span>
+                </li>
               ))}
-            </div>
-          </Link>
+            </ol>
+          </div>
+        ))}
+        {DEMOS.filter((d) => !groupOf(d.id)).map((demo) => (
+          <DemoCard key={demo.id} demo={demo} />
         ))}
       </section>
 
-      <section className="panel">
-        <h2>How the evidence stays fresh</h2>
-        <ul>
-          <li>
-            <b>refresh-demos.yml</b> runs every Monday. It closes last week&apos;s demo issues and PRs (label{' '}
-            <code>demo-run</code>) and starts each demo again with the same comment a presenter would type.
-          </li>
-          <li>
-            <b>health-check.yml</b> runs every day. It checks the GitHub token, the Expo token, Expo Simulators access,
-            the Agent Sessions connection, and the age of each demo&apos;s evidence.
-          </li>
-          <li>
-            Before a talk, refresh by hand: <code>eas workflow:run refresh-demos.yml --ref main</code> in{' '}
-            <code>apps/demo-app</code>.
-          </li>
-        </ul>
-        <HealthDetails />
-      </section>
+      <p className="muted small">
+        Presenter notes: <Link href="/evergreen" className="link">keep the demos evergreen</Link>.
+      </p>
     </div>
+  );
+}
+
+function DemoCard({ demo }: { demo: Demo }) {
+  return (
+    <Link href={`/demo/${demo.id}`} className={`card ${demo.status === 'planned' ? 'planned' : ''}`}>
+      <div className="card-top">
+        <span className="trigger">{demo.trigger}</span>
+        {demo.status === 'planned' ? <span className="badge badge-mock">Planned</span> : null}
+      </div>
+      <h2>{demo.title}</h2>
+      <p>{demo.tagline}</p>
+      <div className="chips">
+        {demo.services.map((s) => (
+          <span key={s} className="chip">
+            {s}
+          </span>
+        ))}
+      </div>
+    </Link>
   );
 }

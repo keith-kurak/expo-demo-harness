@@ -1,0 +1,393 @@
+import { Link, useRouter } from 'expo-router';
+import Head from 'expo-router/head';
+import { useEffect } from 'react';
+
+import { Inline } from '@/components/markdown';
+import { REPORT_PATTERN, StepVisual } from '@/components/visuals';
+import { EXPO_PROJECT, fileUrl, type Demo, type Step, type Upkeep } from '@/demos';
+import { findComment, findRun, timeAgo, type Evidence } from '@/lib/github';
+
+// One walkthrough page: an overview, the steps of one or more flows, and
+// "Run it live". A single demo has one flow; a demo group has several.
+export type Flow = { demo: Demo; evidence?: Evidence };
+
+type Entry =
+  | { kind: 'overview'; title: string }
+  | { kind: 'step'; title: string; flow: number; index: number }
+  | { kind: 'live'; title: string }
+  | { kind: 'upkeep'; title: string };
+
+export type WalkthroughProps = {
+  title: string;
+  tagline: string;
+  trigger: string;
+  duration: string;
+  services: string[];
+  flows: Flow[];
+  live: { intro: string; steps: string[] };
+  upkeep: Upkeep;
+  step: number;
+  loading: boolean;
+  error?: string;
+  // Shown above the title in the sidebar, for example "Part of …".
+  context?: React.ReactNode;
+};
+
+export function Walkthrough(props: WalkthroughProps) {
+  const router = useRouter();
+  const grouped = props.flows.length > 1;
+
+  const entries: Entry[] = [{ kind: 'overview', title: 'Overview' }];
+  props.flows.forEach((f, flow) =>
+    f.demo.steps.forEach((s, index) => entries.push({ kind: 'step', title: s.title, flow, index })),
+  );
+  entries.push({ kind: 'live', title: 'Run it live' });
+  entries.push({ kind: 'upkeep', title: 'Keep it evergreen' });
+
+  const total = entries.length;
+  const step = Math.min(Math.max(props.step, 0), total - 1);
+  const go = (n: number) => router.setParams({ step: String(n) });
+
+  // Arrow keys move through the steps while presenting.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowRight' && step < total - 1) router.setParams({ step: String(step + 1) });
+      if (e.key === 'ArrowLeft' && step > 0) router.setParams({ step: String(step - 1) });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step, total, router]);
+
+  const current = entries[step];
+  let counter = 0;
+
+  return (
+    <div className="demo">
+      <Head>
+        <title>{`${props.title} · Expo demo harness`}</title>
+      </Head>
+      <aside className="steps">
+        <Link href="/" className="back">
+          ← All demos
+        </Link>
+        {props.context}
+        <h1>{props.title}</h1>
+        <ol>
+          {entries.map((e, i) => {
+            const heading =
+              grouped && e.kind === 'step' && e.index === 0 ? (
+                <li key={`h${e.flow}`} className="flow-heading">
+                  <span>{e.flow + 1}.</span> {props.flows[e.flow].demo.title}
+                </li>
+              ) : null;
+            if (e.kind === 'step') counter += 1;
+            return [
+              heading,
+              <li key={i} className={`${i === step ? 'active' : ''} ${e.kind === 'upkeep' ? 'upkeep' : ''}`}>
+                <button onClick={() => go(i)}>
+                  <span className="num">
+                    {e.kind === 'overview' ? '◦' : e.kind === 'live' ? '▶' : e.kind === 'upkeep' ? '↻' : counter}
+                  </span>
+                  {e.title}
+                </button>
+              </li>,
+            ];
+          })}
+        </ol>
+        <p className="hint">Use ← and → to move between steps.</p>
+      </aside>
+
+      <section className="stage">
+        {props.loading ? <div className="loading">Loading the last run from GitHub…</div> : null}
+        {props.error ? <div className="error">Could not load the last run: {props.error}</div> : null}
+
+        {current.kind === 'overview' ? (
+          <Overview {...props} />
+        ) : current.kind === 'live' ? (
+          <Live live={props.live} />
+        ) : current.kind === 'upkeep' ? (
+          <UpkeepView upkeep={props.upkeep} />
+        ) : (
+          <StepView
+            step={props.flows[current.flow].demo.steps[current.index]}
+            label={
+              grouped
+                ? `${props.flows[current.flow].demo.title} · step ${current.index + 1} of ${props.flows[current.flow].demo.steps.length}`
+                : `Step ${current.index + 1} of ${props.flows[current.flow].demo.steps.length}`
+            }
+            evidence={props.flows[current.flow].evidence}
+          />
+        )}
+
+        <div className="pager">
+          {step > 0 ? <button onClick={() => go(step - 1)}>← {entries[step - 1].title}</button> : <span />}
+          {step < total - 1 ? (
+            <button className="primary" onClick={() => go(step + 1)}>
+              {entries[step + 1].title} →
+            </button>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Overview({ tagline, trigger, duration, services, flows }: WalkthroughProps) {
+  const files = new Map<string, string>();
+  for (const f of flows)
+    for (const s of f.demo.steps) for (const file of s.files ?? []) if (!files.has(file.path)) files.set(file.path, file.note);
+  const grouped = flows.length > 1;
+  return (
+    <div className="overview">
+      <p className="lead">{tagline}</p>
+      <div className="facts">
+        <div>
+          <span className="k">Trigger</span>
+          <span>{trigger}</span>
+        </div>
+        <div>
+          <span className="k">Live</span>
+          <span>{duration}</span>
+        </div>
+        <div>
+          <span className="k">Services</span>
+          <span>{services.join(' · ')}</span>
+        </div>
+      </div>
+
+      {grouped ? (
+        <>
+          <h2>Flows</h2>
+          <ol className="flows">
+            {flows.map(({ demo }) => (
+              <li key={demo.id}>
+                <Link href={`/demo/${demo.id}`} className="link">{demo.title}</Link>
+                <span className="muted"> · {demo.trigger}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+
+      <h2>Last run</h2>
+      <LastRun evidence={mergeEvidence(flows.filter((f) => !f.demo.hideSources))} />
+
+      <h2>Files involved</h2>
+      <ul className="files">
+        {[...files].map(([path, note]) => (
+          <li key={path}>
+            <a href={fileUrl(path)} target="_blank" rel="noreferrer">
+              <code>{path}</code>
+            </a>{' '}
+            <span className="muted">{note}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Flows in a group often share the same issue or PR. List each item once.
+function mergeEvidence(flows: Flow[]) {
+  const items = new Map<string, { label: string; url: string; title: string; at: string }>();
+  const runs = new Map<string, { label: string; url: string; at: string }>();
+  for (const { evidence } of flows) {
+    if (!evidence) continue;
+    if (evidence.issue)
+      items.set(evidence.issue.html_url, {
+        label: 'Issue',
+        url: evidence.issue.html_url,
+        title: `#${evidence.issue.number} ${evidence.issue.title}`,
+        at: evidence.issue.created_at,
+      });
+    if (evidence.pr)
+      items.set(evidence.pr.html_url, {
+        label: 'Pull request',
+        url: evidence.pr.html_url,
+        title: `#${evidence.pr.number} ${evidence.pr.title}`,
+        at: evidence.pr.created_at,
+      });
+    for (const r of evidence.runs) runs.set(r.url, r);
+  }
+  return { items: [...items.values()], runs: [...runs.values()] };
+}
+
+function LastRun({ evidence }: { evidence: ReturnType<typeof mergeEvidence> }) {
+  if (!evidence.items.length)
+    return (
+      <ul className="evidence">
+        <li>
+          All runs on{' '}
+          <a href={`${EXPO_PROJECT}/workflows`} target="_blank" rel="noreferrer">
+            expo.dev
+          </a>
+        </li>
+      </ul>
+    );
+  return (
+    <ul className="evidence">
+      {evidence.items.map((i) => (
+        <li key={i.url}>
+          {i.label}{' '}
+          <a href={i.url} target="_blank" rel="noreferrer">
+            {i.title}
+          </a>{' '}
+          <span className="muted">· {timeAgo(i.at)}</span>
+        </li>
+      ))}
+      {evidence.runs.map((r) => (
+        <li key={r.url}>
+          Workflow run{' '}
+          <a href={r.url} target="_blank" rel="noreferrer">
+            {r.label}
+          </a>{' '}
+          <span className="muted">· {timeAgo(r.at)}</span>
+        </li>
+      ))}
+      <li>
+        All runs on{' '}
+        <a href={`${EXPO_PROJECT}/workflows`} target="_blank" rel="noreferrer">
+          expo.dev
+        </a>
+      </li>
+    </ul>
+  );
+}
+
+function StepView({ step, label, evidence }: { step: Step; label: string; evidence?: Evidence }) {
+  return (
+    <div className="step">
+      <div className="step-num">{label}</div>
+      <h2>{step.title}</h2>
+      <div className="step-grid">
+        <div className="step-text">
+          {step.body.map((p, i) => (
+            <p key={i}>
+              <Inline text={p} />
+            </p>
+          ))}
+          {step.files?.length ? (
+            <div className="step-files">
+              <div className="k">Files</div>
+              {step.files.map((f) => (
+                <div key={f.path}>
+                  <a href={fileUrl(f.path)} target="_blank" rel="noreferrer">
+                    <code>{f.path}</code>
+                  </a>
+                  <div className="muted">{f.note}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <StepLinks step={step} evidence={evidence} />
+        </div>
+        <StepVisual visual={step.visual} evidence={evidence} />
+      </div>
+    </div>
+  );
+}
+
+function Live({ live }: { live: { intro: string; steps: string[] } }) {
+  return (
+    <div className="step">
+      <div className="step-num">Run it live</div>
+      <h2>Start a live run</h2>
+      <p className="lead">{live.intro}</p>
+      <ol className="live">
+        {live.steps.map((s, i) => (
+          <li key={i}>
+            <Inline text={s} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+// Links for one step: the issue, PR, comment and workflow run that the
+// step's visual shows, plus the step's own links.
+function stepLinks(step: Step, evidence?: Evidence) {
+  const links: { label: string; url: string; note?: string }[] = [];
+  const v = step.visual;
+  if (v.type === 'issue' && evidence?.issue)
+    links.push({ label: `Issue #${evidence.issue.number}`, url: evidence.issue.html_url, note: evidence.issue.title });
+  if (v.type === 'pr' && evidence?.pr) {
+    links.push({ label: `Pull request #${evidence.pr.number}`, url: evidence.pr.html_url, note: evidence.pr.title });
+    links.push({ label: 'Files changed', url: `${evidence.pr.html_url}/files` });
+  }
+  if (v.type === 'comment' || v.type === 'screenshots') {
+    const comment = findComment(evidence, v.on, v.match);
+    if (comment) {
+      const where = v.on === 'pr' ? `PR #${evidence?.pr?.number}` : `issue #${evidence?.issue?.number}`;
+      links.push({ label: `The comment on ${where}`, url: comment.html_url, note: timeAgo(comment.created_at) });
+      const run = findRun(evidence, v.on, v.match);
+      if (run) links.push({ label: 'The workflow run on expo.dev', url: run.url });
+    }
+  }
+  if (v.type === 'workflow' && v.runFrom) {
+    const run = findRun(evidence, v.runFrom.on, v.runFrom.match);
+    if (run) links.push({ label: `Last run of ${v.file.split('/').pop()}`, url: run.url, note: timeAgo(run.at) });
+  }
+  if (v.type === 'explore') {
+    const report = evidence?.prComments.map((c) => c.body.match(REPORT_PATTERN)?.[0]).filter(Boolean).pop();
+    if (report) links.push({ label: 'The before/after report', url: report });
+  }
+  for (const l of step.links ?? []) links.push(l);
+  return links;
+}
+
+function StepLinks({ step, evidence }: { step: Step; evidence?: Evidence }) {
+  const links = stepLinks(step, evidence);
+  if (!links.length) return null;
+  return (
+    <div className="step-files">
+      <div className="k">Links</div>
+      {links.map((l) => (
+        <div key={l.url}>
+          <a href={l.url} target="_blank" rel="noreferrer">
+            {l.label} ↗
+          </a>
+          {l.note ? <div className="muted">{l.note}</div> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function UpkeepView({ upkeep }: { upkeep: Upkeep }) {
+  return (
+    <div className="step">
+      <div className="step-num">Keep it evergreen · for the presenter</div>
+      <h2>How the last run stays fresh</h2>
+      <p className="lead">
+        <Inline text={upkeep.intro} />
+      </p>
+      <ol className="live">
+        {upkeep.steps.map((s, i) => (
+          <li key={i}>
+            <Inline text={s} />
+          </li>
+        ))}
+      </ol>
+      {upkeep.files?.length ? (
+        <>
+          <h3>Files</h3>
+          <ul className="files">
+            {upkeep.files.map((f) => (
+              <li key={f.path}>
+                <a href={fileUrl(f.path)} target="_blank" rel="noreferrer">
+                  <code>{f.path}</code>
+                </a>{' '}
+                <span className="muted">{f.note}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p>
+        <Link href="/evergreen" className="link">All demos: the weekly refresh and the daily health check →</Link>
+      </p>
+    </div>
+  );
+}

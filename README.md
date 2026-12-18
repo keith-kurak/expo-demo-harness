@@ -14,8 +14,10 @@ Demos of Expo services that you can show **"in arrears"**: a finished run with a
 | Visual review with Expo Explore | `/explore` comment on a PR | [explore.yml](apps/demo-app/.eas/workflows/explore.yml) | `demo:explore` (PR) |
 | Issue to PR with an Agent Session | `/agent` comment on an issue | [issue-to-pr.yml](apps/demo-app/.eas/workflows/issue-to-pr.yml) | `demo:issue-to-pr` (issue + PR) |
 | Agents verify a PR on simulators | `agent-verify` label or `/verify` comment | [pr-verify.yml](apps/demo-app/.eas/workflows/pr-verify.yml) | `demo:issue-to-pr` (PR) |
-| Zero-token e2e smoke on every PR | PR opened or pushed | [e2e-pr.yml](apps/demo-app/.eas/workflows/e2e-pr.yml) | `demo:explore` (PR) |
-| Expo Observe with synthetic traffic | schedule, 3× a day | [observe-traffic.yml](apps/demo-app/.eas/workflows/observe-traffic.yml) | `demo:observe` (issue) |
+| Zero-token e2e smoke on every PR | PR opened or pushed | [e2e-pr.yml](apps/demo-app/.eas/workflows/e2e-pr.yml) | `demo:issue-to-pr` (PR) |
+| Expo Observe: how the app performs for real users | the Observe tab on expo.dev (data from a schedule, 3× a day) | [observe-traffic.yml](apps/demo-app/.eas/workflows/observe-traffic.yml) | `demo:observe` (issue) |
+
+The last three rows are one **demo group**, "From issue to verified PR": one `/agent` comment starts all three flows. The guide shows the group as one walkthrough, and each flow on its own.
 
 The Explore and issue-to-PR demos are adapted from [expo-explore-eas-workflow-demo](https://github.com/keith-kurak/expo-explore-eas-workflow-demo) and [workshop-dryrun-todo](https://github.com/keith-kurak/workshop-dryrun-todo).
 
@@ -66,9 +68,13 @@ npx expo export -p web && eas deploy --prod
 
 The guide reads the newest evidence from the public GitHub API in the browser (no token, 60 requests an hour per viewer, cached for 5 minutes).
 
+The guide cannot read Expo Observe. `observe-report.mjs` puts a base64 JSON snapshot of the Observe data in an HTML comment in its GitHub comment, and the Observe panels in the guide draw it. To post a snapshot by hand: `GITHUB_TOKEN=$(gh auth token) node scripts/demo/observe-report.mjs` in `apps/demo-app` (`OBSERVE_REPORT_DRY_RUN=1` prints it and posts nothing).
+
+Step text in the guide is for the audience. It describes the product, not how the harness makes the run. Put harness notes in the `upkeep` of a demo: the guide shows them on the "Keep it evergreen" page after "Run it live", and on `/evergreen`.
+
 ## Add a demo
 
 1. Add the workflow to `apps/demo-app/.eas/workflows/`.
 2. If the demo needs a fresh issue or PR each week, add a scenario with a `demo:<id>` label to `scripts/demo/scenarios.mjs`.
 3. Add an evidence check to `scripts/demo/health.mjs`.
-4. Add the walkthrough to `apps/guide/src/demos.ts`, with `sources` that point at the label.
+4. Add the walkthrough to `apps/guide/src/demos.ts`, with `sources` that point at the label and an `upkeep` section. To tell one story with several flows, add a group to `GROUPS`.

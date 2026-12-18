@@ -5,7 +5,8 @@ import { Markdown } from '@/components/markdown';
 import { fileUrl, REPO, type CommentMock, type PhoneMock, type Visual, type WorkflowJob } from '@/demos';
 import { useEffect, useState } from 'react';
 
-import { findComment, timeAgo, type Comment, type Evidence } from '@/lib/github';
+import { ObservePanel } from '@/components/observe';
+import { findComment, findRun, timeAgo, type Comment, type Evidence } from '@/lib/github';
 
 export function StepVisual({ visual, evidence }: { visual: Visual; evidence?: Evidence }) {
   switch (visual.type) {
@@ -47,12 +48,20 @@ export function StepVisual({ visual, evidence }: { visual: Visual; evidence?: Ev
       }
       return <Phones caption={visual.caption} phones={visual.mock} mock />;
     }
+    case 'observe':
+      return <ObservePanel panel={visual.panel} caption={visual.caption} evidence={evidence} />;
     case 'code':
       return (
         <figure className="visual">
           <div className="code-card">
             <div className="code-head">
-              <a href={fileUrl(visual.file)} target="_blank" rel="noreferrer">{visual.file}</a>
+              {visual.file.includes('.') ? (
+                <a href={fileUrl(visual.file)} target="_blank" rel="noreferrer">
+                  {visual.file}
+                </a>
+              ) : (
+                visual.file
+              )}
             </div>
             <pre>
               <code>{visual.code}</code>
@@ -70,7 +79,8 @@ function Badge({ real }: { real?: boolean }) {
 function Labels({ labels }: { labels: { name: string; color: string }[] }) {
   return (
     <span className="labels">
-      {labels.map((l) => (
+      {/* The demo-* labels are for the harness, not the audience. */}
+      {labels.filter((l) => !l.name.startsWith('demo')).map((l) => (
         <span key={l.name} className="label" style={{ borderColor: `#${l.color}`, color: `#${l.color}` }}>
           {l.name}
         </span>
@@ -83,7 +93,7 @@ function Missing({ what }: { what: string }) {
   return (
     <figure className="visual">
       <div className="empty">
-        No {what} from a demo run yet. Run <code>eas workflow:run refresh-demos.yml --ref main</code> in apps/demo-app, or see "Run it live".
+        No {what} from the last run yet. See &quot;Run it live&quot;, or &quot;Keep it evergreen&quot; to refresh it.
       </div>
     </figure>
   );
@@ -112,7 +122,7 @@ function IssueCard({ evidence }: { evidence?: Evidence }) {
         </div>
       </div>
       <figcaption>
-        <Badge real /> The issue from the last demo run · {issue.comments} comments
+        <Badge real /> The issue from the last run · {issue.comments} comments
       </figcaption>
     </figure>
   );
@@ -154,7 +164,7 @@ function PrCard({ evidence }: { evidence?: Evidence }) {
         ) : null}
       </div>
       <figcaption>
-        <Badge real /> The pull request from the last demo run · {pr.comments} comments
+        <Badge real /> The pull request from the last run · {pr.comments} comments
       </figcaption>
     </figure>
   );
@@ -184,7 +194,7 @@ function CommentCard({ title, comment, mock }: { title: string; comment?: Commen
       </div>
       <figcaption>
         <Badge real={Boolean(comment)} /> {title}
-        {comment ? '' : ' (no comment from a demo run yet)'}
+        {comment ? '' : ' (no comment from the last run yet)'}
       </figcaption>
     </figure>
   );
@@ -213,7 +223,7 @@ function WorkflowGraph({ visual, evidence }: { visual: Extract<Visual, { type: '
   const columns: WorkflowJob[][] = [];
   for (const job of visual.jobs) (columns[depth.get(job.id)!] ??= []).push(job);
   const file = visual.file.split('/').pop();
-  const runs = evidence?.runs ?? [];
+  const run = visual.runFrom ? findRun(evidence, visual.runFrom.on, visual.runFrom.match) : undefined;
 
   return (
     <figure className="visual">
@@ -240,18 +250,12 @@ function WorkflowGraph({ visual, evidence }: { visual: Extract<Visual, { type: '
       </div>
       <figcaption>
         <Badge /> Jobs in {file}
-        {runs.length > 0 ? (
+        {run ? (
           <>
             {' · '}
-            Last runs:{' '}
-            {runs.map((r, i) => (
-              <span key={r.url}>
-                {i > 0 ? ', ' : ''}
-                <a href={r.url} target="_blank" rel="noreferrer">
-                  {r.label} ({timeAgo(r.at)})
-                </a>
-              </span>
-            ))}
+            <a href={run.url} target="_blank" rel="noreferrer">
+              Last run on expo.dev ({timeAgo(run.at)})
+            </a>
           </>
         ) : null}
       </figcaption>
@@ -298,7 +302,7 @@ type ExploreScreen = {
   viewerUrl?: string;
 };
 
-const REPORT_PATTERN = /https:\/\/[\w-]+(?:--[\w-]+)?\.expo\.app\/p\/[A-Za-z0-9]+/;
+export const REPORT_PATTERN = /https:\/\/[\w-]+(?:--[\w-]+)?\.expo\.app\/p\/[A-Za-z0-9]+/;
 
 // The real before/after captures of the last Explore run, read through the
 // guide's /api/explore route. Falls back to a stylized mock.

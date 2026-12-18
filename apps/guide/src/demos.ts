@@ -1,11 +1,13 @@
 // The demo catalog. Each demo is a walkthrough of a finished run ("in
-// arrears") plus the steps to start it live. The evidence comes from GitHub:
-// the newest issue or PR with the demo's label. scripts/demo/scenarios.mjs in
-// apps/demo-app opens those every week (refresh-demos.yml).
+// arrears"), the steps to start it live, and the upkeep that keeps the last
+// run fresh. The evidence comes from GitHub: the newest issue or PR with the
+// demo's label. Step text is for the audience: it describes the product, not
+// how the harness makes the run. Harness notes go in `upkeep`.
 
 export const REPO = 'keith-kurak/expo-demo-harness';
 export const APP_DIR = 'apps/demo-app';
 export const EXPO_PROJECT = 'https://expo.dev/accounts/keithco/projects/expo-demo-harness';
+export const OBSERVE_URL = `${EXPO_PROJECT}/observe`;
 
 export const fileUrl = (path: string) =>
   `https://github.com/${REPO}/blob/main/${path.startsWith('/') ? path.slice(1) : `${APP_DIR}/${path}`}`;
@@ -24,11 +26,12 @@ export type Visual =
   | { type: 'issue' }
   | { type: 'pr' }
   | { type: 'comment'; on: 'issue' | 'pr'; match: string; title: string; mock?: CommentMock }
-  | { type: 'workflow'; file: string; trigger: string; jobs: WorkflowJob[] }
+  | { type: 'workflow'; file: string; trigger: string; jobs: WorkflowJob[]; runFrom?: { on: 'issue' | 'pr'; match: string } }
   | { type: 'screenshots'; on: 'issue' | 'pr'; match: string; caption: string; mock: PhoneMock[] }
   | { type: 'phones'; caption: string; phones: PhoneMock[] }
   | { type: 'explore'; caption: string; fallback: PhoneMock[] }
-  | { type: 'code'; file: string; language: string; code: string };
+  | { type: 'code'; file: string; language: string; code: string }
+  | { type: 'observe'; panel: 'startup' | 'routes' | 'events' | 'errors' | 'session'; caption: string };
 
 export type CommentMock = { author: string; bot?: boolean; body: string };
 export type PhoneMock = { label: string; title: string; rows: string[]; highlight?: number[] };
@@ -38,7 +41,12 @@ export type Step = {
   body: string[];
   visual: Visual;
   files?: { path: string; note: string }[];
+  // Extra links for this step. Links to the issue, PR, comments and workflow
+  // runs of the last run are added from the visual.
+  links?: { label: string; url: string }[];
 };
+
+export type Upkeep = { intro: string; steps: string[]; files?: { path: string; note: string }[] };
 
 export type Demo = {
   id: string;
@@ -51,6 +59,9 @@ export type Demo = {
   status?: 'ready' | 'planned';
   steps: Step[];
   live: { intro: string; steps: string[] };
+  upkeep: Upkeep;
+  // The evidence issue only carries data for the guide; do not list it.
+  hideSources?: boolean;
 };
 
 // The default seed in apps/demo-app/src/state/seed.ts
@@ -71,13 +82,12 @@ export const DEMOS: Demo[] = [
       {
         title: 'A pull request changes the UI',
         body: [
-          'The weekly refresh opens this PR. It renames the Completed section on the Done tab to Finished and makes the footer shorter.',
+          'This PR renames the Completed section on the Done tab to Finished and makes the footer shorter.',
           'Nobody has looked at the change on a device yet. A reviewer sees only the diff.',
         ],
         visual: { type: 'pr' },
         files: [
           { path: 'src/app/done.tsx', note: 'The screen that the PR changes' },
-          { path: 'scripts/demo/scenarios.mjs', note: 'The scripted change that the weekly refresh makes' },
         ],
       },
       {
@@ -107,6 +117,7 @@ export const DEMOS: Demo[] = [
           type: 'workflow',
           file: '.eas/workflows/explore.yml',
           trigger: 'pull_request_comment: /explore',
+          runFrom: { on: 'pr', match: 'Capturing the screens|Open the before/after report' },
           jobs: [
             { id: 'started', name: 'Acknowledge', kind: 'github' },
             { id: 'explore', name: 'Capture before and after', kind: 'custom', note: 'build or reuse · repack · simulators · hosting' },
@@ -154,10 +165,22 @@ export const DEMOS: Demo[] = [
     live: {
       intro: 'A live run takes about 10 minutes. Start it at the beginning of the talk, show the finished run above, then come back to the live one.',
       steps: [
-        'Open any PR that changes a screen in apps/demo-app, or start a fresh one: `eas workflow:run refresh-demos.yml --ref main -F demos=explore` (from apps/demo-app).',
+        'Open any PR that changes a screen in apps/demo-app.',
         'Comment `/explore` on the PR.',
         'Open the "Follow the run" link in the first comment to watch the jobs on expo.dev.',
         'When the second comment appears, open the report and read the AI review.',
+      ],
+    },
+    upkeep: {
+      intro: 'The weekly refresh closes the last demo PR, opens a new one with a scripted UI change, and comments /explore on it.',
+      steps: [
+        'Refresh only this demo: `eas workflow:run refresh-demos.yml --ref main -F demos=explore` in apps/demo-app. The PR appears in about a minute, the report in about 10.',
+        'The scripted change is in `scripts/demo/scenarios.mjs`. Keep it in step with `src/app/done.tsx`, or the refresh fails.',
+        'The report is hosted in the explore-eas-workflow-demo-explore project (see `.expo-explore/config.yaml`).',
+      ],
+      files: [
+        { path: 'scripts/demo/scenarios.mjs', note: 'The PR text and the scripted change' },
+        { path: 'scripts/demo/refresh.mjs', note: 'Closes the old run and opens the new PR' },
       ],
     },
   },
@@ -178,10 +201,9 @@ export const DEMOS: Demo[] = [
         title: 'Someone files an issue',
         body: [
           'A feature request, written for a person: show how many tasks are left in the To do section title.',
-          'The weekly refresh files the same issue every Monday, so the demo always has a recent run.',
+          'Nobody has written any code for it yet.',
         ],
         visual: { type: 'issue' },
-        files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The issue text that the refresh files' }],
       },
       {
         title: 'A maintainer comments /agent',
@@ -208,6 +230,7 @@ export const DEMOS: Demo[] = [
           type: 'workflow',
           file: '.eas/workflows/issue-to-pr.yml',
           trigger: 'issue_comment: /agent',
+          runFrom: { on: 'issue', match: 'An Agent Session is working on this issue|The agent opened' },
           jobs: [
             { id: 'ack', name: 'Answer on the issue', kind: 'custom' },
             { id: 'change', name: 'Agent makes the change in a sandbox', kind: 'agent' },
@@ -219,7 +242,7 @@ export const DEMOS: Demo[] = [
         title: 'A normal job opens the PR',
         body: [
           'open_pr downloads the artifact, applies the patch to the default branch, and refuses changes to .eas or .github.',
-          'It pushes agent-session/issue-<n>, opens the PR with "Closes #<n>", and adds the agent-verify label. The label starts the next demo: agents test the PR on simulators.',
+          'It pushes agent-session/issue-<n>, opens the PR with "Closes #<n>", and adds the agent-verify label. The label starts the next flow: agents test the PR on simulators.',
         ],
         visual: { type: 'pr' },
         files: [
@@ -229,7 +252,7 @@ export const DEMOS: Demo[] = [
       },
       {
         title: 'The issue links to the PR',
-        body: ['The workflow reports back on the issue. From here, continue with the "Agents verify a PR on simulators" demo, which uses this PR.'],
+        body: ['The workflow reports back on the issue. The new PR starts the next two flows: agents test it on simulators, and the e2e smoke runs.'],
         visual: {
           type: 'comment',
           on: 'issue',
@@ -240,12 +263,21 @@ export const DEMOS: Demo[] = [
       },
     ],
     live: {
-      intro: 'Use the issue from the last refresh, or file a new one.',
+      intro: 'File a new issue, or use the open one from the last run.',
       steps: [
         'Open a new issue that asks for a small, visible change in the app.',
         'Comment `/agent` (optionally with guidance, for example `/agent keep it small`).',
         'Follow the run link. The PR appears in about 5–10 minutes, with the agent-verify label.',
       ],
+    },
+    upkeep: {
+      intro: 'The weekly refresh closes the last demo issue and its agent PR, files the issue again, and comments /agent on it.',
+      steps: [
+        'Refresh only this demo: `eas workflow:run refresh-demos.yml --ref main -F demos=issue-to-pr` in apps/demo-app. The agent PR appears in about 5–10 minutes.',
+        'The issue text is in `scripts/demo/scenarios.mjs`. If the Tasks screen changes, check that the request still makes sense.',
+        'The agent PR also refreshes "Agents verify a PR" and the e2e smoke.',
+      ],
+      files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The issue text and the /agent comment' }],
     },
   },
   {
@@ -276,6 +308,7 @@ export const DEMOS: Demo[] = [
           type: 'workflow',
           file: '.eas/workflows/pr-verify.yml',
           trigger: 'pull_request_labeled: agent-verify',
+          runFrom: { on: 'pr', match: 'Agent verification' },
           jobs: [
             { id: 'diff', name: 'Read the PR diff', kind: 'custom' },
             { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
@@ -332,6 +365,13 @@ export const DEMOS: Demo[] = [
         'The comment appears in about 10 minutes.',
       ],
     },
+    upkeep: {
+      intro: 'This flow has no refresh of its own. The agent PR from "Issue to PR" has the agent-verify label, so each refresh of that demo runs this flow too.',
+      steps: [
+        'When the native fingerprint changes, the first run makes a new preview build. That run takes longer.',
+        'The agent prompts are inline in `.eas/workflows/pr-verify.yml`. Keep them in step with the UI text in `src/`.',
+      ],
+    },
   },
   {
     id: 'e2e',
@@ -341,7 +381,7 @@ export const DEMOS: Demo[] = [
     services: ['EAS Workflows', 'Expo Simulators', 'EAS Build + fingerprint', 'Repack'],
     duration: 'About 5 minutes live',
     trigger: 'Open or push to a PR',
-    sources: [{ label: 'demo:explore', kind: 'pr' }],
+    sources: [{ label: 'demo:issue-to-pr', kind: 'pr' }],
     steps: [
       {
         title: 'A PR is opened or updated',
@@ -381,6 +421,7 @@ await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_00
           type: 'workflow',
           file: '.eas/workflows/e2e-pr.yml',
           trigger: 'pull_request',
+          runFrom: { on: 'pr', match: 'e2e smoke' },
           jobs: [
             { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
             { id: 'get_build', name: 'Find a matching build', kind: 'build', needs: ['fingerprint'] },
@@ -411,22 +452,31 @@ await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_00
         'To show a failure: change the "tasks done" text on the Tasks tab. The replay fails with REPLAY_STALE.',
       ],
     },
+    upkeep: {
+      intro: 'Every PR that the weekly refresh opens runs this flow, so it needs no refresh of its own.',
+      steps: [
+        'When the Tasks screen changes, record the agent step again: `E2E_IOS_BUILD_ID=<preview build id> npm --prefix e2e run test:eas` in apps/demo-app. Then commit `e2e/.e2e/cache`.',
+        'Without a new recording, every PR fails with REPLAY_STALE.',
+      ],
+      files: [{ path: 'e2e/.e2e/cache', note: 'The recorded agent step' }],
+    },
   },
   {
     id: 'observe',
-    title: 'Expo Observe with synthetic traffic',
+    title: 'Expo Observe: how the app performs for real users',
     tagline:
-      'Three times a day, three Agent Sessions use the app on Expo Simulators like three different people. Expo Observe records launches, route timings, events and errors, so the dashboard always has fresh data.',
-    services: ['Expo Observe', 'EAS Workflows', 'Agent Sessions', 'Expo Simulators', 'Repack'],
-    duration: 'About 10 minutes live',
-    trigger: 'Schedule (3× a day) or manual run',
+      'Expo Observe records how the app performs on real devices: launch times, screen timings, custom events, errors, and the timeline of each session. Two lines of code turn it on. Coding agents can read the same data.',
+    services: ['Expo Observe', 'Expo Router', 'EAS CLI', 'Expo MCP server'],
+    duration: 'About 5 minutes live',
+    trigger: 'Open the Observe tab on expo.dev',
     sources: [{ label: 'demo:observe', kind: 'issue' }],
+    hideSources: true,
     steps: [
       {
-        title: 'Observe is two lines in the root layout',
+        title: 'Turn on Observe with two lines',
         body: [
-          'Observe.configure turns on the Expo Router integration: per-route render and interaction times. ObserveRoot adds an error boundary that reports render errors with the component stack.',
-          'Startup metrics (cold launch, TTI, bundle load), unhandled JavaScript errors and native crashes need no extra code. Screens call markInteractive() when they are ready.',
+          'Observe.configure turns on the Expo Router integration: per-screen render and interaction times. ObserveRoot wraps the app and adds an error boundary that reports render errors with the component stack.',
+          'Startup metrics, unhandled JavaScript errors and native crashes need no other code.',
         ],
         visual: {
           type: 'code',
@@ -448,90 +498,154 @@ export default function RootLayout() {
   );
 }`,
         },
+        files: [{ path: 'src/app/_layout.tsx', note: 'Observe.configure and ObserveRoot' }],
+        links: [{ label: 'Observe on expo.dev', url: OBSERVE_URL }],
+      },
+      {
+        title: 'App startup, on every launch',
+        body: [
+          'Observe measures every launch: cold launch time, time to first render (TTR), bundle load time, and time to interactive (TTI). TTI starts when a screen calls markInteractive().',
+          'Each metric shows the median, P90 and P99. Filter by platform, environment and release (app version, native build or OTA update) to compare releases.',
+        ],
+        visual: { type: 'observe', panel: 'startup', caption: 'App startup, last 7 days' },
+        files: [{ path: 'src/app/index.tsx', note: 'markInteractive() when the task list is ready' }],
+        links: [{ label: 'App startup on expo.dev', url: OBSERVE_URL }],
+      },
+      {
+        title: 'Every screen has its own timings',
+        body: [
+          'With the Expo Router integration, each navigation records cold TTR (the first render of a screen), warm TTR (a screen that was already rendered), and TTI.',
+          'The route name is the route pattern, so screens with parameters group together. Find the slowest screen first.',
+        ],
+        visual: { type: 'observe', panel: 'routes', caption: 'Navigation, last 7 days' },
         files: [
-          { path: 'src/app/_layout.tsx', note: 'Observe.configure and ObserveRoot' },
-          { path: 'src/app/admin.tsx', note: 'Observe.logEvent, Observe.reportError and the "Send events now" row' },
+          { path: 'src/app/index.tsx', note: 'useObserve().markInteractive() on the Tasks screen' },
+          { path: 'src/app/done.tsx', note: 'The same on the Done screen' },
         ],
+        links: [{ label: 'Navigation on expo.dev', url: OBSERVE_URL }],
       },
       {
-        title: 'A schedule starts three simulated users',
+        title: 'Custom events show what people do',
         body: [
-          'observe-traffic.yml runs three times a day. It reuses the preview build by fingerprint and repacks the latest JavaScript, so the traffic always runs the code on main.',
-          'Three agent jobs start in parallel, one per device: a planner on iPhone 17, a reviewer on iPhone Duo, and a tinkerer on iPhone 17 Pro.',
+          'Observe.logEvent records product events with attributes, for example `todo.added` with the new total.',
+          'Each event keeps its session, so you can go from "who completed all tasks" to the full session of that person.',
         ],
-        visual: {
-          type: 'workflow',
-          file: '.eas/workflows/observe-traffic.yml',
-          trigger: 'schedule: 0 2,10,18 * * *',
-          jobs: [
-            { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
-            { id: 'get_build', name: 'Find a matching build', kind: 'build', needs: ['fingerprint'] },
-            { id: 'repack_ios', name: 'Repack', kind: 'repack', needs: ['get_build'] },
-            { id: 'planner', name: 'Planner · iPhone 17', kind: 'agent', needs: ['repack_ios'] },
-            { id: 'reviewer', name: 'Reviewer · iPhone Duo', kind: 'agent', needs: ['repack_ios'] },
-            { id: 'tinkerer', name: 'Tinkerer · iPhone 17 Pro', kind: 'agent', needs: ['repack_ios'] },
-            { id: 'report', name: 'Post the Observe summary', kind: 'custom', needs: ['planner', 'reviewer', 'tinkerer'] },
-          ],
-        },
+        visual: { type: 'observe', panel: 'events', caption: 'Custom events, last 7 days' },
+        files: [{ path: 'src/state/todos.ts', note: 'Observe.logEvent on add, complete, reopen and delete' }],
+        links: [{ label: 'Events on expo.dev', url: OBSERVE_URL }],
       },
       {
-        title: 'Each agent uses the app in its own way',
+        title: 'Errors, grouped and counted',
         body: [
-          'Each agent gets a persona and a list of actions, and picks 8 to 14 of them at random. The planner adds and checks tasks. The reviewer moves between the Tasks and Done tabs. The tinkerer loads demo data presets and sometimes reports a handled error.',
-          'At the end, each agent taps "Send events now" on the Admin tab, because Observe sends events when the app goes to the background, and a simulator session can end without that.',
-          'Each simulator session keeps its recording and taps on expo.dev (tag observe-traffic).',
+          'Observe groups errors by fingerprint and counts events, users and sessions. It records unhandled JavaScript errors and native crashes automatically.',
+          'Observe.reportError adds handled errors from catch blocks. Open a group on expo.dev to see the stack trace and the split by version, OS and device.',
         ],
-        visual: {
-          type: 'phones',
-          caption: 'Three personas, three devices (stylized)',
-          phones: [
-            { label: 'Planner · iPhone 17', title: 'Tasks', rows: ['4 tasks to do', 'Add a task', 'Buy groceries', 'Call the dentist', 'Water the plants', 'Plan the team offsite'], highlight: [5] },
-            { label: 'Reviewer · iPhone Duo', title: 'Done', rows: ['Pay the rent', 'Book an oil change', 'Return library books', 'Copy spare keys'], highlight: [1] },
-            { label: 'Tinkerer · iPhone 17 Pro', title: 'Admin', rows: ['Expo Observe', 'Send events now', 'Report a handled error', 'Demo data', 'Fresh start · 3 tasks'], highlight: [2] },
-          ],
-        },
+        visual: { type: 'observe', panel: 'errors', caption: 'Error groups, last 7 days' },
+        files: [{ path: 'src/app/admin.tsx', note: 'Observe.reportError for a handled error' }],
+        links: [{ label: 'Errors on expo.dev', url: OBSERVE_URL }],
       },
       {
-        title: 'The summary lands on GitHub',
+        title: 'One session, start to finish',
         body: [
-          'The report job reads the last 24 hours with eas observe:metrics, eas observe:routes and eas observe:errors, and comments on the demo:observe issue.',
-          'Use it as the "in arrears" evidence. Then open the Observe tab on expo.dev to show the charts, a single session timeline, and the stack trace of the error group.',
+          'A session timeline puts one person\'s launch metrics, screen timings, custom events and errors in time order.',
+          'Open a session from an event or an error to see what happened just before it.',
         ],
-        visual: {
-          type: 'comment',
-          on: 'issue',
-          match: 'Expo Observe: synthetic traffic',
-          title: 'The newest traffic summary',
-          mock: { author: 'keith-kurak', body: '## 📈 Expo Observe: synthetic traffic\n\n| Metric | Events | Median |\n| --- | --- | --- |\n| cold_launch | 1 | 2.15 s |\n| tti | 1 | 872 ms |' },
-        },
-        files: [{ path: 'scripts/demo/observe-report.mjs', note: 'Reads Observe with eas-cli and posts the summary' }],
+        visual: { type: 'observe', panel: 'session', caption: 'One session from the last day' },
+        links: [{ label: 'Observe on expo.dev', url: OBSERVE_URL }],
       },
       {
         title: 'Ask an agent about production',
         body: [
-          'The same data is available to coding agents. The eas observe:* commands print JSON, and the Expo MCP server has observe tools (errors, metrics, sessions, routes).',
+          'Coding agents can read the same data. The `eas observe:*` commands print JSON, and the Expo MCP server has read-only Observe tools for metrics, routes, events, sessions and errors.',
           'Try it live in Claude Code: "Which screen is slowest to become interactive this week, and what happened in the session with the slowest cold launch?"',
         ],
         visual: {
           type: 'code',
-          file: 'scripts/demo/observe-report.mjs',
+          file: 'Terminal',
           language: 'sh',
-          code: `eas observe:metrics tti --days 1 --json
-eas observe:routes --days 1 --json
+          code: `eas observe:metrics-summary --days 7 --json
+eas observe:routes --days 7 --json
+eas observe:events --days 7 --json
 eas observe:errors --days 7 --json
 eas observe:session <session-id> --json`,
         },
+        links: [{ label: 'Observe for AI agents (docs)', url: 'https://docs.expo.dev/eas/observe/ai-agents/' }],
       },
     ],
     live: {
-      intro: 'Observe data takes a minute or two to arrive. Start the traffic early, or use your own device.',
+      intro: 'Observe data arrives a minute or two after the app sends it.',
       steps: [
-        'Start a traffic run: `eas workflow:run observe-traffic.yml --ref main` (from apps/demo-app). Open a simulator session from the run to watch an agent tap.',
-        'Or install the preview build on a phone, use the app, then tap Admin → "Report a handled error".',
-        'Open the Observe tab of the project on expo.dev: startup metrics, routes, the new error group, and the session timeline.',
+        `Open [Observe on expo.dev](${OBSERVE_URL}) and walk through App startup, Navigation, Events and Errors.`,
+        'To add data in front of the audience: install the preview build on a phone or a simulator and use the app.',
+        'On the Admin tab, tap "Report a handled error", then "Send events now". The error group gets a new event in a minute or two.',
+        'Open the session of that error to show the timeline.',
+      ],
+    },
+    upkeep: {
+      intro: 'Observe shows only recent data, so a schedule keeps it fresh. observe-traffic.yml runs at 02:00, 10:00 and 18:00 UTC.',
+      steps: [
+        'Three Agent Sessions use the preview build on three simulators (iPhone 17, iPhone Duo, iPhone 17 Pro). Each one does 8 to 14 random actions as a persona (planner, reviewer, tinkerer).',
+        'At the end, each agent taps Admin → "Send events now". Observe sends events when the app goes to the background, and a simulator session can end before that.',
+        'The report job comments a summary on the issue labeled demo:observe. The comment also holds the data snapshot that this guide shows.',
+        'Start a run by hand: `eas workflow:run observe-traffic.yml --ref main` in apps/demo-app.',
+        'Cost: up to 3 simulator sessions of 8 minutes per run, 3 runs a day. Change the cron schedule to lower it.',
+      ],
+      files: [
+        { path: '.eas/workflows/observe-traffic.yml', note: 'The schedule, the three agents and their actions' },
+        { path: 'scripts/demo/observe-report.mjs', note: 'Reads Observe with eas-cli and posts the summary and the snapshot' },
+        { path: 'src/app/admin.tsx', note: 'The "Send events now" row' },
       ],
     },
   },
 ];
 
 export const getDemo = (id: string) => DEMOS.find((d) => d.id === id);
+
+// A demo group is one story told by several flows in the same project. Each
+// flow is still a demo of its own; the group page walks through all of them
+// in order, with one overview and one "Run it live" for the whole story.
+export type Group = {
+  id: string;
+  title: string;
+  tagline: string;
+  flows: string[];
+  duration: string;
+  trigger: string;
+  live: { intro: string; steps: string[] };
+  upkeep: Upkeep;
+};
+
+export const GROUPS: Group[] = [
+  {
+    id: 'agent-pipeline',
+    title: 'From issue to verified PR',
+    tagline:
+      'One /agent comment on an issue starts the whole story. An Agent Session writes the change and opens a PR. The PR then starts two more flows: agents test it on simulators, and a zero-token e2e smoke replays on a hosted simulator.',
+    flows: ['issue-to-pr', 'pr-verify', 'e2e'],
+    duration: 'About 20 minutes live',
+    trigger: 'Comment /agent on an issue',
+    live: {
+      intro: 'One comment starts all three flows. Start it at the beginning of the talk, show the last run, then come back to the live one.',
+      steps: [
+        'Open a new issue that asks for a small, visible change in the app.',
+        'Comment `/agent` (optionally with guidance, for example `/agent keep it small`).',
+        'Follow the issue-to-pr run on expo.dev. The PR appears in about 5–10 minutes, with the `agent-verify` label.',
+        'The PR starts pr-verify (the label) and e2e-pr (the new commits) at the same time. Follow both runs on expo.dev.',
+        'Open a simulator session while pr-verify runs to watch the agents tap.',
+        'The e2e comment appears in about 5 minutes, the verification comment in about 10.',
+      ],
+    },
+    upkeep: {
+      intro: 'One weekly refresh keeps all three flows fresh: it files the issue again and comments /agent. The agent PR then runs the other two flows.',
+      steps: [
+        'Refresh only this group: `eas workflow:run refresh-demos.yml --ref main -F demos=issue-to-pr` in apps/demo-app. All three results are on the PR in about 20 minutes.',
+        'When the Tasks screen changes, record the e2e agent step again (see the e2e smoke flow).',
+      ],
+      files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The issue text and the /agent comment' }],
+    },
+  },
+];
+
+export const getGroup = (id: string) => GROUPS.find((g) => g.id === id);
+export const groupOf = (demoId: string) => GROUPS.find((g) => g.flows.includes(demoId));
+export const groupDemos = (group: Group) => group.flows.map((id) => getDemo(id)!).filter(Boolean);

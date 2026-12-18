@@ -13,14 +13,22 @@ export function Markdown({ source, className = '' }: { source: string; className
   return <div className={`markdown ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-// Inline `code` in plain step text.
+// Inline `code` and [links](https://…) in plain step text.
 export function Inline({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g);
+  const parts = text.split(/(`[^`]+`|\[[^\]]+\]\(https?:[^)]+\))/g);
   return (
     <>
-      {parts.map((part, i) =>
-        part.startsWith('`') && part.endsWith('`') ? <code key={i}>{part.slice(1, -1)}</code> : <span key={i}>{part}</span>,
-      )}
+      {parts.map((part, i) => {
+        if (part.startsWith('`') && part.endsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>;
+        const link = part.match(/^\[([^\]]+)\]\((https?:[^)]+)\)$/);
+        if (link)
+          return (
+            <a key={i} href={link[2]} target="_blank" rel="noreferrer">
+              {link[1]}
+            </a>
+          );
+        return <span key={i}>{part}</span>;
+      })}
     </>
   );
 }

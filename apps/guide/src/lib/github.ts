@@ -79,7 +79,12 @@ function findRuns(comments: Comment[]) {
     for (const url of new Set(c.body.match(RUN_PATTERN) ?? [])) {
       if (runs.some((r) => r.url === url)) continue;
       const heading = c.body.match(/^#+\s*(.+)$/m)?.[1] ?? c.body.split('\n')[0];
-      runs.push({ url, label: heading.replace(/[*_`[\]]/g, '').slice(0, 80), at: c.created_at });
+      const label = heading
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/[*_`[\]()]/g, '')
+        .trim();
+      runs.push({ url, label: label.slice(0, 80), at: c.created_at });
     }
   }
   return runs;
@@ -102,6 +107,53 @@ export async function loadEvidence(demo: Demo): Promise<Evidence> {
   evidence.runs = findRuns([...evidence.issueComments, ...evidence.prComments]);
   return evidence;
 }
+
+// The workflow run linked from the newest matching comment.
+export function findRun(evidence: Evidence | undefined, on: 'issue' | 'pr', match: string) {
+  if (!evidence) return undefined;
+  const pattern = new RegExp(match);
+  const list = (on === 'issue' ? evidence.issueComments : evidence.prComments).filter((c) => pattern.test(c.body));
+  for (const c of [...list].reverse()) {
+    const url = c.body.match(RUN_PATTERN)?.[0];
+    if (url) return { url, at: c.created_at };
+  }
+  return undefined;
+}
+
+// The Observe data snapshot that observe-report.mjs puts in its comment.
+export function findObserveSnapshot(evidence: Evidence | undefined): ObserveSnapshot | undefined {
+  const comments = evidence?.issueComments ?? [];
+  for (const c of [...comments].reverse()) {
+    const m = c.body.match(/<!-- observe-snapshot:([A-Za-z0-9+/=]+) -->/);
+    if (!m) continue;
+    try {
+      const bytes = Uint8Array.from(atob(m[1]), (ch) => ch.charCodeAt(0));
+      return { ...JSON.parse(new TextDecoder().decode(bytes)), commentUrl: c.html_url };
+    } catch {}
+  }
+  return undefined;
+}
+
+export type Stat = { count: number; median: number; p90: number } | null;
+export type ObserveSnapshot = {
+  at: string;
+  days: number;
+  users: number;
+  eventCount: number;
+  commentUrl: string;
+  versions: { platform: string; appVersion: string; users: number; events: number; builds: { number: string; easBuilds: string[] }[]; updates: number }[];
+  startup: { platform: string; appVersion: string; builds: string[]; metrics: Record<string, Stat> }[];
+  routes: { route: string; platform: string; coldTtr: Stat; warmTtr: Stat; tti: Stat }[];
+  events: { name: string; count: number }[];
+  errors: { type: string; message: string; source: string; fatal: boolean; count: number; users: number; sessions: number; firstSeen: string; lastSeen: string }[];
+  session: null | {
+    id: string;
+    device?: string;
+    os?: string;
+    appVersion?: string;
+    entries: { t: string; source: string; name: string; value?: number; url?: string; severity?: string; props: string[] }[];
+  };
+};
 
 export function findComment(evidence: Evidence | undefined, on: 'issue' | 'pr', match: string) {
   if (!evidence) return undefined;
@@ -128,6 +180,29 @@ export function useEvidence(demo: Demo | undefined) {
       live = false;
     };
   }, [demo]);
+  return state;
+}
+
+// Evidence for several demos at once (a demo group). The GitHub responses are
+// cached, so flows that share a PR do not fetch it twice.
+export function useEvidenceList(demos: Demo[]) {
+  const key = demos.map((d) => d.id).join(',');
+  const [state, setState] = useState<{ evidence: (Evidence | undefined)[]; error?: string; loading: boolean }>({
+    evidence: [],
+    loading: true,
+  });
+  useEffect(() => {
+    let live = true;
+    setState({ evidence: [], loading: true });
+    Promise.all(demos.map((d) => (d.status === 'planned' ? undefined : loadEvidence(d)))).then(
+      (evidence) => live && setState({ evidence, loading: false }),
+      (error) => live && setState({ evidence: [], error: String(error.message ?? error), loading: false }),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   return state;
 }
 

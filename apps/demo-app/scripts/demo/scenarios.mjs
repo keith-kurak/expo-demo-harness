@@ -30,8 +30,6 @@ export const SCENARIOS = {
     title: 'Rename the Done tab section to "Finished"',
     body: [
       'Renames the **Completed** section on the Done tab to **Finished**, and makes its footer shorter.',
-      '',
-      'Opened by `refresh-demos.yml` for the **Expo Explore** demo. The refresh comments `/explore` to start the visual review.',
     ].join('\n'),
     edits: [
       {
@@ -58,8 +56,6 @@ export const SCENARIOS = {
     body: [
       'The **To do** section on the Tasks tab has a fixed title. Show the number of open tasks in it, for example **To do (3)**.',
       'When there are no open tasks, keep the title **To do**.',
-      '',
-      'Opened by `refresh-demos.yml` for the **Issue to PR** demo. The refresh comments `/agent` to start the Agent Session.',
     ].join('\n'),
     comment: '/agent Keep the change small: only the section title on the Tasks tab.',
   },
