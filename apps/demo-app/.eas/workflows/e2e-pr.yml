@@ -93,12 +93,17 @@ jobs:
           } > /tmp/comment.md
           set-output payload "$(cat /tmp/comment.md)"
           exit "$STATUS"
+      # upload_artifact resolves relative paths from the repository root, and
+      # this app is in a subfolder: copy the results to an absolute path.
+      - name: Collect the results
+        if: ${{ always() }}
+        run: mkdir -p /tmp/e2e-results && cp -R e2e/.e2e/. /tmp/e2e-results/ || true
       - uses: eas/upload_artifact
         if: ${{ always() }}
         with:
           type: other
           name: e2e-ios
-          path: e2e/.e2e
+          path: /tmp/e2e-results
 
   comment:
     name: Comment on the PR
