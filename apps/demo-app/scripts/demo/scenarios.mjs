@@ -92,7 +92,7 @@ export const SCENARIOS = {
           ],
           [
             '  if (!target || target.done === done) return;\n  update(',
-            '  if (!target || target.done === done) return;\n  if (done) checkHistory = [...checkHistory, { id, title: target.title }];\n  update(',
+            '  if (!target || target.done === done) return;\n  checkHistory = done\n    ? [...checkHistory, { id, title: target.title }]\n    : checkHistory.filter((entry) => entry.id !== id);\n  update(',
           ],
           [
             '/** Removes a single task for good. */',
