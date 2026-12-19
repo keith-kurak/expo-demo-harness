@@ -209,7 +209,7 @@ main { flex: 1; }
 .steps .flow-heading { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 8px 4px; }
 .steps .flow-heading span { color: var(--accent); }
 .small { font-size: 13px; }
-.steps li.upkeep { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.steps li.live { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .steps li.upkeep button { color: var(--muted); font-size: 13px; }
 .stage h3 { font-size: 15px; margin: 24px 0 8px; }
 

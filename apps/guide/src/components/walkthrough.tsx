@@ -85,7 +85,7 @@ export function Walkthrough(props: WalkthroughProps) {
             if (e.kind === 'step') counter += 1;
             return [
               heading,
-              <li key={i} className={`${i === step ? 'active' : ''} ${e.kind === 'upkeep' ? 'upkeep' : ''}`}>
+              <li key={i} className={`${i === step ? 'active' : ''} ${e.kind === 'upkeep' ? 'upkeep' : ''} ${e.kind === 'live' ? 'live' : ''}`}>
                 <button onClick={() => go(i)}>
                   <span className="num">
                     {e.kind === 'overview' ? '◦' : e.kind === 'live' ? '▶' : e.kind === 'upkeep' ? '↻' : counter}
