@@ -193,6 +193,8 @@ main { flex: 1; }
 .group-card:hover { transform: none; border-color: var(--border); }
 .group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 8px; }
 .group-grid .card { background: var(--bg); }
+.group-box { padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+.group-box .group-grid { margin-top: 0; }
 .group-title { color: var(--text); }
 .group-flows { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
 .group-flows .muted, .flows .muted { font-size: 13px; }
@@ -253,3 +255,5 @@ main { flex: 1; }
 @media (max-width: 900px) {
   .demo { min-height: 0; align-content: start; }
 }
+.group-box .card h2 { margin: 4px 0 0; font-size: 19px; }
+.group-box .card p { margin: 0; }

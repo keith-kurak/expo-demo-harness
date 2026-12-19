@@ -1,6 +1,7 @@
 import { Link } from 'expo-router';
 
-import { DEMOS, GROUPS, groupDemos, groupOf, type Demo } from '@/demos';
+import { DemoCard } from '@/components/demo-card';
+import { DEMOS, GROUPS, groupDemos, groupOf } from '@/demos';
 
 export default function Home() {
   return (
@@ -41,25 +42,5 @@ export default function Home() {
         Presenter notes: <Link href="/evergreen" className="link">keep the demos evergreen</Link>.
       </p>
     </div>
-  );
-}
-
-function DemoCard({ demo, step }: { demo: Demo; step?: number }) {
-  return (
-    <Link href={`/demo/${demo.id}`} className={`card ${demo.status === 'planned' ? 'planned' : ''}`}>
-      <div className="card-top">
-        <span className="trigger">{step ? `Flow ${step} · ` : ''}{demo.trigger}</span>
-        {demo.status === 'planned' ? <span className="badge badge-mock">Planned</span> : null}
-      </div>
-      <h2>{demo.title}</h2>
-      <p>{demo.tagline}</p>
-      <div className="chips">
-        {demo.services.map((s) => (
-          <span key={s} className="chip">
-            {s}
-          </span>
-        ))}
-      </div>
-    </Link>
   );
 }

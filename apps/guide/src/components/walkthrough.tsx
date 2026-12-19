@@ -2,6 +2,7 @@ import { Link, useRouter } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect } from 'react';
 
+import { DemoCard } from '@/components/demo-card';
 import { Inline } from '@/components/markdown';
 import { REPORT_PATTERN, StepVisual } from '@/components/visuals';
 import { EXPO_PROJECT, fileUrl, type Demo, type Step, type Upkeep } from '@/demos';
@@ -159,14 +160,13 @@ function Overview({ tagline, trigger, duration, services, flows }: WalkthroughPr
       {grouped ? (
         <>
           <h2>Flows</h2>
-          <ol className="flows">
-            {flows.map(({ demo }) => (
-              <li key={demo.id}>
-                <Link href={`/demo/${demo.id}`} className="link">{demo.title}</Link>
-                <span className="muted"> · {demo.trigger}</span>
-              </li>
-            ))}
-          </ol>
+          <div className="group-box">
+            <div className="group-grid">
+              {flows.map(({ demo }, i) => (
+                <DemoCard key={demo.id} demo={demo} step={i + 1} />
+              ))}
+            </div>
+          </div>
         </>
       ) : null}
 
