@@ -25,14 +25,11 @@ export default function Home() {
               <h2>{group.title} →</h2>
             </Link>
             <p>{group.tagline}</p>
-            <ol className="group-flows">
-              {groupDemos(group).map((demo) => (
-                <li key={demo.id}>
-                  <Link href={`/demo/${demo.id}`} className="link">{demo.title}</Link>
-                  <span className="muted"> · {demo.trigger}</span>
-                </li>
+            <div className="group-grid">
+              {groupDemos(group).map((demo, i) => (
+                <DemoCard key={demo.id} demo={demo} step={i + 1} />
               ))}
-            </ol>
+            </div>
           </div>
         ))}
         {DEMOS.filter((d) => !groupOf(d.id)).map((demo) => (
@@ -47,11 +44,11 @@ export default function Home() {
   );
 }
 
-function DemoCard({ demo }: { demo: Demo }) {
+function DemoCard({ demo, step }: { demo: Demo; step?: number }) {
   return (
     <Link href={`/demo/${demo.id}`} className={`card ${demo.status === 'planned' ? 'planned' : ''}`}>
       <div className="card-top">
-        <span className="trigger">{demo.trigger}</span>
+        <span className="trigger">{step ? `Flow ${step} · ` : ''}{demo.trigger}</span>
         {demo.status === 'planned' ? <span className="badge badge-mock">Planned</span> : null}
       </div>
       <h2>{demo.title}</h2>
