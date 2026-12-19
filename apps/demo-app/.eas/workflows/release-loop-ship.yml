@@ -111,15 +111,15 @@ jobs:
         - Released: ${{ after.update.status == 'success' && 'an update on the release-loop channel' || 'a new build' }}
 
         1. Create one sandbox with sandbox_create: appId above, LINUX, MEDIUM, no project source, maximum duration 15 minutes, waitForReady false. You use it only at the end.
-        2. Start one iOS Simulator session with simulator_start: appId and build above, platform IOS, deviceIdentifier "iPhone 17", name "Release loop PR ${{ needs.plan.outputs.pr }}", maxDurationMinutes 10. Wait with simulator_get until it is IN_PROGRESS. The app downloads the newest update while it starts, so wait 15 seconds.
+        2. Start one iOS Simulator session with simulator_start: appId and build above, platform IOS, deviceIdentifier "iPhone 17", name "Release loop PR ${{ needs.plan.outputs.pr }}", maxDurationMinutes 10, and launchArgs ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]: you are a user in Germany. Wait with simulator_get until it is IN_PROGRESS. The app downloads the newest update while it starts, so wait 15 seconds.
         3. Open the Admin tab. Take a screenshot of "This installation": it shows the channel and the running update.
-        4. Open the Tasks tab. Add a task named "Pick up order #" followed by four digits you pick at random. Check it (tap its circle). Take a screenshot.
-        5. Open the Done tab. Tap "Clear history", then "Clear". If the tab has an "Undo last check" button, tap it. Take a screenshot.
-        6. If the app closed, the home screen shows. Open the app again: tap its icon. Then open the Admin tab and tap "Send feedback": write one short sentence, as a user, about what happened, and tap "Send". Take a screenshot.
-        7. In the Admin tab, scroll down to the "Expo Observe" section and tap "Send" next to "Send events now", so Expo Observe gets this session.
+        4. Open the Done tab. It should show your completed tasks, grouped by day. Take a screenshot.
+        5. Open the Admin tab and tap "Send feedback". Write one short sentence, as a user, about what you saw on the Done tab, and tap the button that sends it (the system buttons can be in German). Take a screenshot.
+        6. In the Admin tab, scroll down to the "Expo Observe" section and tap "Send" next to "Send events now", so Expo Observe gets this session.
+        7. Do not open the app again or restart it: the session must stay as it is.
         8. Stop the session with simulator_stop.
         9. Write your report in the sandbox with sandbox_exec, in two files. Use a quoted heredoc after `mkdir -p /tmp/out`.
-           - /tmp/out/verdict.txt: line 1 is exactly "PASS: <one sentence>" if everything worked, or "FAIL: <one sentence>" if the app closed or showed an error. Then the running update ID from step 3, and, for each step, what you did and what you saw, in short Markdown.
+           - /tmp/out/verdict.txt: line 1 is exactly "PASS: <one sentence>" if everything worked, or "FAIL: <one sentence>" if the app closed, showed an error, or did not show the completed tasks. Then the running update ID from step 3, and, for each step, what you did and what you saw, in short Markdown.
            - /tmp/out/session.txt: only the simulatorSessionId from step 2.
         10. Upload /tmp/out/verdict.txt with sandbox_artifact_create, name "verdict", and /tmp/out/session.txt, name "session". Call sandbox_artifact_get until downloadUrl is not null for both. Then stop the sandbox with sandbox_stop.
 

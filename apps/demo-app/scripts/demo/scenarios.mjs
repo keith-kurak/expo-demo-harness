@@ -63,13 +63,14 @@ export const SCENARIOS = {
     comment: '/agent Keep the change small: only the section title on the Tasks tab.',
   },
 
-  // Release loop: a PR into main-demo-release-loop adds "Undo last check". It
-  // passes agent verification and merges (auto-merge), and release-loop-ship.yml
-  // ships it as an update. A user then clears the history and taps Undo: the
-  // task is gone, so the app throws. Expo Observe sees a new error group, and
-  // observe-error.yml files an issue and comments /agent. The fix ships the
-  // same way. The error message has the task title, which the user picks, so
-  // each week's error is a new group.
+  // Release loop: a PR into main-demo-release-loop groups the Done tab by day.
+  // The day key parses toLocaleDateString() as US "12/19/2026". It passes agent
+  // verification (the CI simulators are en-US) and merges (auto-merge), and
+  // release-loop-ship.yml ships it as an update. A user in Germany then opens
+  // the Done tab: the date is "19.12.2026", so the parser throws. The error
+  // boundary reports it to Expo Observe, observe-error.yml files an issue and
+  // comments /agent, and the fix ships the same way. The error message has the
+  // date, so each day's error is a new group.
   'release-loop': {
     kind: 'pr',
     base: 'main-demo-release-loop',
@@ -77,67 +78,14 @@ export const SCENARIOS = {
     resetBase: true,
     labels: [RUN_LABEL, 'demo:release-loop', 'agent-verify', 'auto-merge'],
     branchPrefix: 'demo/release-loop',
-    title: 'Add "Undo last check" to the Done tab',
+    title: 'Group the Done tab by day',
     body: [
-      'Adds an **Undo last check** button to the Done tab. It unchecks the task you checked last, and you can tap it again to go further back.',
-      'The button shows only after you check a task in this session.',
+      'The Done tab shows completed tasks in one long list. This change groups them by the day they were completed, newest day first, with one section for each day.',
+      'Unchecking a task still moves it back to To do, and **Clear history** still removes all of them.',
     ].join('\n'),
     edits: [
-      {
-        path: 'src/state/todos.ts',
-        replace: [
-          [
-            'const listeners = new Set<() => void>();',
-            'const listeners = new Set<() => void>();\n\n/** Tasks checked in this session, newest last, for "Undo last check". */\nlet checkHistory: { id: string; title: string }[] = [];',
-          ],
-          [
-            '  if (!target || target.done === done) return;\n  update(',
-            '  if (!target || target.done === done) return;\n  checkHistory = done\n    ? [...checkHistory, { id, title: target.title }]\n    : checkHistory.filter((entry) => entry.id !== id);\n  update(',
-          ],
-          [
-            '/** Removes a single task for good. */',
-            [
-              '/** Unchecks the task that was checked last. */',
-              'export function undoLastCheck() {',
-              '  const last = checkHistory[checkHistory.length - 1];',
-              '  if (!last) return;',
-              '  const task = todos.find((todo) => todo.id === last.id);',
-              '  if (!task) {',
-              '    throw new Error(`Cannot undo "${last.title}": the task is not in the list`);',
-              '  }',
-              '  checkHistory = checkHistory.slice(0, -1);',
-              '  toggleTodo(task.id, false);',
-              '  Observe.logEvent("todo.undone", { attributes: { id: task.id } });',
-              '}',
-              '',
-              '/** True when "Undo last check" has a task to uncheck. */',
-              'export function useCanUndo() {',
-              '  return useSyncExternalStore(',
-              '    subscribe,',
-              '    () => checkHistory.length > 0,',
-              '    () => false,',
-              '  );',
-              '}',
-              '',
-              '/** Removes a single task for good. */',
-            ].join('\n'),
-          ],
-        ],
-      },
-      {
-        path: 'src/app/done.tsx',
-        replace: [
-          [
-            'import { clearCompleted, toggleTodo, useTodos } from "@/state/todos";',
-            'import {\n  clearCompleted,\n  toggleTodo,\n  undoLastCheck,\n  useCanUndo,\n  useTodos,\n} from "@/state/todos";',
-          ],
-          ['  const { completed } = useTodos();', '  const { completed } = useTodos();\n  const canUndo = useCanUndo();'],
-          [
-            '        {completed.length > 0 ? (',
-            '        {canUndo ? (\n          <FieldGroup.Section>\n            <FormAction label="Undo last check" onPress={undoLastCheck} />\n          </FieldGroup.Section>\n        ) : null}\n\n        {completed.length > 0 ? (',
-          ],
-        ],
-      },
+      // The whole screen, from scripts/demo/release-loop/done.tsx.txt.
+      { path: 'src/app/done.tsx', contentFile: 'release-loop/done.tsx.txt' },
     ],
     comment: null,
   },

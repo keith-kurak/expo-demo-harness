@@ -8,6 +8,7 @@
 //    workflows' OWNER/MEMBER/COLLABORATOR check accepts it.
 //
 // Usage: node scripts/demo/refresh.mjs [all | <scenario id>,...] [--cleanup-only]
+import { readFileSync } from 'node:fs';
 import { assertConfig, ensureLabels, gh, repository, today } from './gh.mjs';
 import { EXTRA_CLEANUP_LABELS, LABELS, RUN_LABEL, SCENARIOS } from './scenarios.mjs';
 
@@ -99,7 +100,9 @@ async function startPr(id, scenario) {
     const path = repoPath(edit.path);
     const file = await gh('GET', `{repo}/contents/${path}?ref=${branch}`);
     let text = Buffer.from(file.content, 'base64').toString('utf8');
-    for (const [from, to] of edit.replace) {
+    // contentFile replaces the whole file (relative to scripts/demo).
+    if (edit.contentFile) text = readFileSync(new URL(edit.contentFile, import.meta.url), 'utf8');
+    for (const [from, to] of edit.replace ?? []) {
       if (!text.includes(from)) throw new Error(`Scenario ${id}: "${from.slice(0, 60)}" is not in ${path}. Update scripts/demo/scenarios.mjs.`);
       text = text.replace(from, to);
     }
