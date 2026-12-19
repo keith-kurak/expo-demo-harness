@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { DemoCard } from '@/components/demo-card';
 import { Inline } from '@/components/markdown';
 import { REPORT_PATTERN, StepVisual } from '@/components/visuals';
-import { EXPO_PROJECT, fileUrl, type Demo, type Step, type Upkeep } from '@/demos';
+import { EXPO_PROJECT, fileUrl, type Compare, type Demo, type Step, type Upkeep } from '@/demos';
 import { findComment, findRun, timeAgo, type Evidence } from '@/lib/github';
 
 // One walkthrough page: an overview, the steps of one or more flows, and
@@ -27,6 +27,8 @@ export type WalkthroughProps = {
   flows: Flow[];
   live: { intro: string; steps: string[] };
   upkeep: Upkeep;
+  why: string[];
+  compare?: Compare;
   step: number;
   loading: boolean;
   error?: string;
@@ -134,7 +136,7 @@ export function Walkthrough(props: WalkthroughProps) {
   );
 }
 
-function Overview({ tagline, trigger, duration, services, flows }: WalkthroughProps) {
+function Overview({ tagline, trigger, duration, services, flows, why, compare }: WalkthroughProps) {
   const files = new Map<string, string>();
   for (const f of flows)
     for (const s of f.demo.steps) for (const file of s.files ?? []) if (!files.has(file.path)) files.set(file.path, file.note);
@@ -142,6 +144,17 @@ function Overview({ tagline, trigger, duration, services, flows }: WalkthroughPr
   return (
     <div className="overview">
       <p className="lead">{tagline}</p>
+      <div className="why">
+        <h2>Why it matters</h2>
+        <ul>
+          {why.map((w) => (
+            <li key={w}>
+              <Inline text={w} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      {compare ? <CompareTable compare={compare} /> : null}
       <div className="facts">
         <div>
           <span className="k">Trigger</span>
@@ -388,6 +401,32 @@ function UpkeepView({ upkeep }: { upkeep: Upkeep }) {
       <p>
         <Link href="/evergreen" className="link">All demos: the weekly refresh and the daily health check →</Link>
       </p>
+    </div>
+  );
+}
+
+function CompareTable({ compare }: { compare: Compare }) {
+  return (
+    <div className="compare">
+      <h3>{compare.title}</h3>
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th>{compare.columns[0]}</th>
+            <th>{compare.columns[1]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {compare.rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              <td>{r.values[0]}</td>
+              <td>{r.values[1]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

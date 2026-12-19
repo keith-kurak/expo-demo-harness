@@ -60,8 +60,27 @@ export type Demo = {
   steps: Step[];
   live: { intro: string; steps: string[] };
   upkeep: Upkeep;
+  // The business and developer value, shown at the start of the overview.
+  why: string[];
+  compare?: Compare;
   // The evidence issue only carries data for the guide; do not list it.
   hideSources?: boolean;
+};
+
+// A side-by-side table, for example agent verification vs. the e2e smoke.
+export type Compare = { title: string; columns: [string, string]; rows: { label: string; values: [string, string] }[] };
+
+export const VERIFY_VS_E2E: Compare = {
+  title: 'Agent verification and the e2e smoke do different jobs',
+  columns: ['Agent verification', 'e2e smoke'],
+  rows: [
+    { label: 'Question', values: ['Does the change do what the PR says, on more than one device?', 'Does the main path still work?'] },
+    { label: 'When', values: ['On demand: the agent-verify label or a /verify comment', 'Every commit to a PR'] },
+    { label: 'How', values: ['Two agents read the diff and use the app like a person. Nobody writes a script.', 'A fixed test. Its one agent step replays from a recording.'] },
+    { label: 'Model calls in CI', values: ['Yes, on each run', 'None'] },
+    { label: 'Same result each run', values: ['No. Agents can take different paths.', 'Yes. If the UI drifts, the run fails with REPLAY_STALE.'] },
+    { label: 'Role', values: ['Evidence for the human reviewer. Not a merge gate.', 'The merge gate'] },
+  ],
 };
 
 // The default seed in apps/demo-app/src/state/seed.ts
@@ -74,6 +93,12 @@ export const DEMOS: Demo[] = [
     title: 'Visual review with Expo Explore',
     tagline:
       'Comment /explore on a pull request. EAS builds both sides, captures every changed screen on Expo Simulators, and an Agent Session reviews the before/after screenshots.',
+    why: [
+      'Code review shows the diff, not the screen. A reviewer must build the branch to see a UI change, so a UI change can merge before anyone sees it on a device.',
+      'One comment gives every reviewer before and after screenshots of each changed screen, in light and dark mode. Designers and product managers can review without a local build.',
+      'Explore reuses a build when the native code has not changed, and captures only the screens that the PR can affect.',
+      'The AI review compares the screenshots with the PR description and marks possible regressions, so the reviewer looks at those screens first.',
+    ],
     services: ['EAS Workflows', 'Expo Explore', 'EAS Build + fingerprint', 'Expo Simulators', 'EAS Hosting', 'Agent Sessions'],
     duration: 'About 10 minutes live',
     trigger: 'Comment /explore on a PR',
@@ -189,6 +214,12 @@ export const DEMOS: Demo[] = [
     title: 'Issue to PR with an Agent Session',
     tagline:
       'Comment /agent on an issue. A managed Agent Session makes the change in an Expo sandbox, and the workflow opens a PR that starts agent verification and the e2e smoke.',
+    why: [
+      'Small, clear requests stay in the backlog because nobody has time to start them.',
+      'A maintainer turns an issue into a PR with one comment. Nobody sets up a local environment.',
+      'The agent works in an Expo sandbox with fixed limits, and it cannot push. A normal job opens the PR and refuses changes to .eas and .github.',
+      'The result is a normal PR. It goes through the same review and the same checks as a PR from a person.',
+    ],
     services: ['EAS Workflows', 'Agent Sessions', 'Expo sandboxes'],
     duration: 'About 5–10 minutes live',
     trigger: 'Comment /agent on an issue',
@@ -285,6 +316,13 @@ export const DEMOS: Demo[] = [
     title: 'Agents verify a PR on simulators',
     tagline:
       'The agent-verify label (or a /verify comment) starts two Agent Sessions. They read the diff and test the change as a user would, on an iPhone and an iPhone Duo simulator, then post screenshots and a verdict.',
+    why: [
+      'Tests show that the code does what the tests expect. They do not show that the change does what the PR says.',
+      'Agents read the diff and use the app like a person, on two device types. The reviewer gets screenshots and a verdict for this change, and nobody writes a test.',
+      'Use it on demand: for PRs that an agent wrote, or for changes that the tests do not cover yet.',
+      'It costs model calls on each run, and two runs can take different paths. So it gives evidence to a reviewer. It does not gate the merge.',
+    ],
+    compare: VERIFY_VS_E2E,
     services: ['EAS Workflows', 'Agent Sessions', 'Expo Simulators', 'EAS Build + fingerprint', 'Repack'],
     duration: 'About 10 minutes live',
     trigger: 'agent-verify label or /verify comment',
@@ -378,6 +416,13 @@ export const DEMOS: Demo[] = [
     title: 'Zero-token e2e smoke on every PR',
     tagline:
       'Every commit to a PR runs an e2e suite on a hosted Expo Simulator. Agent steps were recorded once and replay from a committed cache, so CI makes zero model calls.',
+    why: [
+      'A merge gate must give the same answer every time, and it must be cheap enough to run on every commit.',
+      'An agent step makes a test easy to write for UI with no test IDs. But a model call in CI costs money on each run and can give a different result each time.',
+      'Here a person records the agent step once. CI replays the recording with zero model calls and no API key.',
+      'If the UI changes, the replay fails with REPLAY_STALE. Somebody records the step again on purpose, so the test never changes silently.',
+    ],
+    compare: VERIFY_VS_E2E,
     services: ['EAS Workflows', 'Expo Simulators', 'EAS Build + fingerprint', 'Repack'],
     duration: 'About 5 minutes live',
     trigger: 'Open or push to a PR',
@@ -466,6 +511,12 @@ await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_00
     title: 'Expo Observe: how the app performs for real users',
     tagline:
       'Expo Observe records how the app performs on real devices: launch times, screen timings, custom events, errors, and the timeline of each session. Two lines of code turn it on. Coding agents can read the same data.',
+    why: [
+      'Tests and simulators show how the app works on one device. They do not show how it performs for real users on real devices.',
+      'Observe shows startup and screen timings against target values, errors grouped with the number of users they affect, and what one user did before an error.',
+      'It needs two lines of code. Startup metrics, unhandled errors and native crashes need no other code.',
+      'Coding agents read the same data through EAS CLI and the Expo MCP server, so a fix can start from production data.',
+    ],
     services: ['Expo Observe', 'Expo Router', 'EAS CLI', 'Expo MCP server'],
     duration: 'About 5 minutes live',
     trigger: 'Open the Observe tab on expo.dev',
@@ -613,6 +664,8 @@ export type Group = {
   trigger: string;
   live: { intro: string; steps: string[] };
   upkeep: Upkeep;
+  why: string[];
+  compare?: Compare;
 };
 
 export const GROUPS: Group[] = [
@@ -621,6 +674,12 @@ export const GROUPS: Group[] = [
     title: 'From issue to verified PR',
     tagline:
       'One /agent comment on an issue starts the whole story. An Agent Session writes the change and opens a PR. The PR then starts two more flows: agents test it on simulators, and a zero-token e2e smoke replays on a hosted simulator.',
+    why: [
+      'Each flow answers one question about a change. Who writes it? An agent, from the issue. Does it do what was asked? Agents test it on simulators. Did it break what worked? The e2e smoke.',
+      'A person still decides. The reviewer gets a PR with screenshots, a verdict for each device, and a passing gate, before they read the code.',
+      'Each step runs in EAS Workflows with limits that the team sets, and only people with write access can start it.',
+    ],
+    compare: VERIFY_VS_E2E,
     flows: ['issue-to-pr', 'pr-verify', 'e2e'],
     duration: 'About 20 minutes live',
     trigger: 'Comment /agent on an issue',

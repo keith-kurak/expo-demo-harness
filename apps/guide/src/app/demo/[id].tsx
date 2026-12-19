@@ -30,6 +30,8 @@ export default function DemoPage() {
       flows={[{ demo, evidence }]}
       live={demo.live}
       upkeep={demo.upkeep}
+      why={demo.why}
+      compare={demo.compare}
       step={Number(step ?? 0) || 0}
       loading={loading}
       error={error}

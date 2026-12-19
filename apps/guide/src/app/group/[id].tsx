@@ -31,6 +31,8 @@ export default function GroupPage() {
       flows={demos.map((demo, i) => ({ demo, evidence: evidence[i] }))}
       live={group.live}
       upkeep={group.upkeep}
+      why={group.why}
+      compare={group.compare}
       step={Number(step ?? 0) || 0}
       loading={loading}
       error={error}

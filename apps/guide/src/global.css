@@ -263,3 +263,13 @@ main { flex: 1; }
 }
 .group-box .card h2 { margin: 4px 0 0; font-size: 19px; }
 .group-box .card p { margin: 0; }
+
+.why { margin: 20px 0 8px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; }
+.overview .why h2 { margin-top: 0; }
+.why ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.compare { margin: 16px 0 8px; overflow-x: auto; }
+.compare h3 { font-size: 15px; margin: 0 0 8px; }
+.compare table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.compare thead th { font-size: 13px; color: var(--accent); }
+.compare tbody th { color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
