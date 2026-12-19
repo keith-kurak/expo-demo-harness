@@ -692,19 +692,18 @@ eas observe:session <session-id> --json`,
       {
         title: 'A PR adds a feature',
         body: [
-          'This PR adds **Undo last check** to the Done tab. It unchecks the task you checked last.',
+          'This PR groups the Done tab by day: one section for each day, newest first.',
           'Nobody has tried it on a device yet.',
         ],
         visual: { type: 'pr' },
         files: [
-          { path: 'src/state/todos.ts', note: 'The undo history and undoLastCheck' },
-          { path: 'src/app/done.tsx', note: 'The Undo last check button' },
+          { path: 'src/app/done.tsx', note: 'dayKey() and the sections for each day' },
         ],
       },
       {
         title: 'Two agents test it on simulators',
         body: [
-          'The agent-verify label starts the workflow. Each agent reads the diff, starts an Expo Simulator session, and uses the feature: it checks a task, opens the Done tab, and taps Undo.',
+          'The agent-verify label starts the workflow. Each agent reads the diff, starts an Expo Simulator session, and uses the feature: it opens the Done tab, checks the day sections, and unchecks a task.',
           'One agent uses an iPhone, the other an iPhone Duo.',
         ],
         visual: {
@@ -713,7 +712,7 @@ eas observe:session <session-id> --json`,
           match: 'Agent verification',
           caption: 'Screenshots from the iPhone agent',
           mock: [
-            { label: 'Screenshot 1', title: 'Done', rows: ['Completed', 'Water the plants', ...DONE_ROWS, 'Undo last check'], highlight: [6] },
+            { label: 'Screenshot 1', title: 'Done', rows: ['Today', 'Pay the rent', 'Yesterday', 'Book an oil change', 'Dec 15', 'Return library books'], highlight: [0, 2, 4] },
             { label: 'Screenshot 2', title: 'Tasks', rows: ['3 tasks to do', 'To do', ...TODO_ROWS], highlight: [4] },
           ],
         },
@@ -759,7 +758,7 @@ eas observe:session <session-id> --json`,
       },
     ],
     live: {
-      intro: 'Open a PR into main-demo-release-loop with a visible change. The next flow needs a change that can fail for a user.',
+      intro: 'Open a PR into main-demo-release-loop with a visible change. The next flow needs a change that can fail for a user but not on the test simulators.',
       steps: [
         'Add the `agent-verify` and `auto-merge` labels to the PR.',
         'Follow the PR verify run on expo.dev. The verdict appears in about 10 minutes, and a pass merges the PR.',
@@ -781,7 +780,7 @@ eas observe:session <session-id> --json`,
     app: 'demo-todo',
     title: 'Expo Observe catches what the tests missed',
     tagline:
-      'A user tries the new version and the app closes. Expo Observe records the crash, the session before it, and the user\'s feedback. A new error group starts a workflow that files the issue.',
+      'A user in Germany tries the new version, and the Done tab shows an error. Expo Observe records the error, the session before it, and the user\'s feedback. A new error group starts a workflow that files the issue.',
     services: ['Expo Observe', 'EAS Workflows', 'EAS CLI'],
     duration: 'About 10 minutes live',
     trigger: 'A new error group in Expo Observe',
@@ -799,8 +798,8 @@ eas observe:session <session-id> --json`,
         title: 'A user tries the new version',
         body: [
           'The app downloads the update when it starts. Admin shows the running update.',
-          'The user checks a task, clears the history, then taps Undo. The task is gone, so the app closes.',
-          'The agents in the last flow did not clear the history first, so they did not see this.',
+          'This user is in Germany. The Done tab shows "Your completed tasks could not be shown." The code reads dates in the US format only, and German dates look like 19.12.2026.',
+          'The agents in the last flow used US English simulators, so the change worked for them.',
         ],
         visual: {
           type: 'screenshots',
@@ -809,14 +808,14 @@ eas observe:session <session-id> --json`,
           caption: 'Screenshots from the user session',
           mock: [
             { label: 'Screenshot 1', title: 'Admin', rows: ['Channel: release-loop', 'Runtime version: 1.0.0', 'Running update: 01a2…'], highlight: [2] },
-            { label: 'Screenshot 3', title: 'Done', rows: ['Nothing completed yet.', 'Undo last check'], highlight: [1] },
+            { label: 'Screenshot 2', title: 'Done', rows: ['Completed', 'Your completed tasks could not be shown.', 'Clear history'], highlight: [1] },
           ],
         },
       },
       {
         title: 'Observe records the error and the feedback',
         body: [
-          'Expo Observe records the crash on the next launch. It groups errors by fingerprint, and each update channel has its own environment.',
+          'An error boundary catches the error, so the app keeps running, and Expo Observe records it. Observe groups errors by fingerprint, and each update channel has its own environment.',
           'The user also sent feedback from the app. Feedback lands in Observe next to the error and the session.',
         ],
         visual: { type: 'observe', panel: 'errors', caption: 'Errors in Expo Observe' },
@@ -825,7 +824,7 @@ eas observe:session <session-id> --json`,
       {
         title: 'The session that led to the error',
         body: [
-          'Each session is a timeline: the launch, the update download, each screen, the custom events, and the error. It shows the exact steps that broke the app.',
+          'Each session is a timeline: the launch, the update download, each screen, the custom events, and the error. It shows the exact steps before the error.',
         ],
         visual: { type: 'observe', panel: 'session', caption: 'The session with the error' },
       },
@@ -858,13 +857,13 @@ eas observe:session <session-id> --json`,
     live: {
       intro: 'Use the app from the release-loop channel and make an error that Observe has not seen before.',
       steps: [
-        'Start a simulator with the release-loop build, or switch a preview build to the release-loop channel in Admin.',
-        'Make a new error, for example the Undo crash with a new task title.',
-        'Open the app again so it sends the crash. Observe starts observe-error.yml within a few minutes.',
+        'Start a simulator with the release-loop build and the launch arguments `-AppleLanguages (de) -AppleLocale de_DE`.',
+        'Open the Done tab. The error message has the date of a completed task, so the error is a new group on a new day.',
+        'In Admin, tap "Send events now". Observe starts observe-error.yml within a few minutes.',
       ],
     },
     upkeep: {
-      intro: 'The user session in the ship workflow makes the error each week. The error message has the task title, which the agent picks at random, so it is a new error group each time.',
+      intro: 'The user session in the ship workflow makes the error each week. The error message has the date of a completed task, which changes each day, so each refresh makes a new error group.',
       steps: [
         'Observe starts a workflow only for a new error group. The same message again does not start it.',
         'Test errors from the Admin tab are skipped.',
@@ -921,7 +920,7 @@ eas observe:session <session-id> --json`,
       {
         title: 'The fix ships as an update',
         body: [
-          'The fingerprint matches, so the fix ships as an update to the same channel. A user session starts the same build: it downloads the update at launch, and Undo works.',
+          'The fingerprint matches, so the fix ships as an update to the same channel. A user session in Germany starts the same build: it downloads the update at launch, and the Done tab shows the days.',
         ],
         visual: {
           type: 'screenshots',
