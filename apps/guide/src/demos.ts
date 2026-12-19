@@ -12,7 +12,25 @@ export const OBSERVE_URL = `${EXPO_PROJECT}/observe`;
 export const fileUrl = (path: string) =>
   `https://github.com/${REPO}/blob/main/${path.startsWith('/') ? path.slice(1) : `${APP_DIR}/${path}`}`;
 
-export type Source = { label: string; kind: 'issue' | 'pr' };
+// The app a demo runs against. Several demos can share one app; a demo group
+// has one app. Demos in one app stay apart on GitHub by their labels (and, for
+// the release loop, by their own base branch).
+export type App = { id: string; name: string; dir: string; expoProject: string; about: string };
+
+export const APPS: App[] = [
+  {
+    id: 'demo-todo',
+    name: 'Demo Todo',
+    dir: APP_DIR,
+    expoProject: EXPO_PROJECT,
+    about: 'A to-do app with three tabs (Tasks, Done, Admin), built with Expo Router and Expo UI.',
+  },
+];
+export const getApp = (id: string) => APPS.find((a) => a.id === id) ?? APPS[0];
+
+// The newest issue or PR with the label is the evidence. `head` narrows PRs to
+// a head branch prefix, when one label has more than one kind of PR.
+export type Source = { label: string; kind: 'issue' | 'pr'; head?: string };
 
 export type WorkflowJob = {
   id: string;
@@ -50,6 +68,7 @@ export type Upkeep = { intro: string; steps: string[]; files?: { path: string; n
 
 export type Demo = {
   id: string;
+  app: string;
   title: string;
   tagline: string;
   services: string[];
@@ -90,6 +109,7 @@ const DONE_ROWS = ['Pay the rent', 'Book an oil change', 'Return library books',
 export const DEMOS: Demo[] = [
   {
     id: 'explore',
+    app: 'demo-todo',
     title: 'Visual review with Expo Explore',
     tagline:
       'Comment /explore on a pull request. EAS builds both sides, captures every changed screen on Expo Simulators, and an Agent Session reviews the before/after screenshots.',
@@ -211,6 +231,7 @@ export const DEMOS: Demo[] = [
   },
   {
     id: 'issue-to-pr',
+    app: 'demo-todo',
     title: 'Issue to PR with an Agent Session',
     tagline:
       'Comment /agent on an issue. A managed Agent Session makes the change in an Expo sandbox, and the workflow opens a PR that starts agent verification and the e2e smoke.',
@@ -313,6 +334,7 @@ export const DEMOS: Demo[] = [
   },
   {
     id: 'pr-verify',
+    app: 'demo-todo',
     title: 'Agents verify a PR on simulators',
     tagline:
       'The agent-verify label (or a /verify comment) starts two Agent Sessions. They read the diff and test the change as a user would, on an iPhone and an iPhone Duo simulator, then post screenshots and a verdict.',
@@ -413,6 +435,7 @@ export const DEMOS: Demo[] = [
   },
   {
     id: 'e2e',
+    app: 'demo-todo',
     title: 'Zero-token e2e smoke on every PR',
     tagline:
       'Every commit to a PR runs an e2e suite on a hosted Expo Simulator. Agent steps were recorded once and replay from a committed cache, so CI makes zero model calls.',
@@ -508,6 +531,7 @@ await expect(screen.getByText('5 of 8 tasks done')).toBeVisible({ timeout: 15_00
   },
   {
     id: 'observe',
+    app: 'demo-todo',
     title: 'Expo Observe: how the app performs for real users',
     tagline:
       'Expo Observe records how the app performs on real devices: launch times, screen timings, custom events, errors, and the timeline of each session. Two lines of code turn it on. Coding agents can read the same data.',
@@ -648,6 +672,279 @@ eas observe:session <session-id> --json`,
       ],
     },
   },
+  // ── Release loop: verify → ship → Observe → fix → ship ──────────────────
+  {
+    id: 'rl-verify',
+    app: 'demo-todo',
+    title: 'Agents verify a PR, and it ships as an update',
+    tagline:
+      'Two Agent Sessions test a new feature on simulators. When both pass, the PR merges. The merge ships the app: an over-the-air update when the fingerprint matches the installed build, a new build when it does not.',
+    services: ['Agent Sessions', 'Expo Simulators', 'EAS Workflows', 'EAS Update', 'EAS Build + fingerprint'],
+    duration: 'About 25 minutes live',
+    trigger: 'Add the agent-verify label to a PR',
+    why: [
+      'Developers write code faster than ever. Testing each change on a device is now the slow part.',
+      'Agents test the PR the way a person would, on more than one simulator, with no test to write. This works for any native app.',
+      'A passing PR ships at once. When only JavaScript changed, it ships as an update, so users get it on their next launch, with no store review.',
+    ],
+    sources: [{ label: 'demo:release-loop', kind: 'pr', head: 'demo/release-loop' }],
+    steps: [
+      {
+        title: 'A PR adds a feature',
+        body: [
+          'This PR adds **Undo last check** to the Done tab. It unchecks the task you checked last.',
+          'Nobody has tried it on a device yet.',
+        ],
+        visual: { type: 'pr' },
+        files: [
+          { path: 'src/state/todos.ts', note: 'The undo history and undoLastCheck' },
+          { path: 'src/app/done.tsx', note: 'The Undo last check button' },
+        ],
+      },
+      {
+        title: 'Two agents test it on simulators',
+        body: [
+          'The agent-verify label starts the workflow. Each agent reads the diff, starts an Expo Simulator session, and uses the feature: it checks a task, opens the Done tab, and taps Undo.',
+          'One agent uses an iPhone, the other an iPhone Duo.',
+        ],
+        visual: {
+          type: 'screenshots',
+          on: 'pr',
+          match: 'Agent verification',
+          caption: 'Screenshots from the iPhone agent',
+          mock: [
+            { label: 'Screenshot 1', title: 'Done', rows: ['Completed', 'Water the plants', ...DONE_ROWS, 'Undo last check'], highlight: [6] },
+            { label: 'Screenshot 2', title: 'Tasks', rows: ['3 tasks to do', 'To do', ...TODO_ROWS], highlight: [4] },
+          ],
+        },
+      },
+      {
+        title: 'Both pass, so the PR merges',
+        body: [
+          'Each agent posts a verdict, and one comment collects them. In this demo the PR has the auto-merge label, so a passing verdict merges it.',
+        ],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'Agent verification',
+          title: 'The verdict on the PR',
+          mock: { author: 'expo', bot: true, body: '## ✅ Agent verification: PASS\n\n| Device | Verdict |\n| --- | --- |\n| iPhone | ✅ PASS |\n| iPhone Duo | ✅ PASS |' },
+        },
+        files: [{ path: '.eas/workflows/pr-verify.yml', note: 'The two agents, the report, and the merge job' }],
+      },
+      {
+        title: 'The merge ships an update',
+        body: [
+          'A push to the release branch starts the ship workflow. The fingerprint job hashes the native code, and get-build looks for a build with the same fingerprint.',
+          'A match means only JavaScript changed: the workflow publishes an update to the channel. The runtime version (the app version) must match too. No match means native code changed, so it makes a new build.',
+        ],
+        visual: {
+          type: 'workflow',
+          file: '.eas/workflows/release-loop-ship.yml',
+          trigger: 'on.push: main-demo-release-loop',
+          jobs: [
+            { id: 'fingerprint', name: 'Fingerprint', kind: 'fingerprint' },
+            { id: 'get_build', name: 'Find a build with the same fingerprint', kind: 'build', needs: ['fingerprint'] },
+            { id: 'update', name: 'Publish an update (match)', kind: 'custom', needs: ['get_build'] },
+            { id: 'build_ios', name: 'Make a new build (no match)', kind: 'build', needs: ['get_build'] },
+            { id: 'try', name: 'A user tries the release', kind: 'agent', needs: ['update', 'build_ios'] },
+            { id: 'report', name: 'Comment on the PR', kind: 'github', needs: ['try'] },
+          ],
+          runFrom: { on: 'pr', match: 'Released to the release-loop channel' },
+        },
+        files: [
+          { path: '.eas/workflows/release-loop-ship.yml', note: 'Fingerprint, then update or build' },
+          { path: 'app.config.ts', note: 'runtimeVersion: the appVersion policy' },
+        ],
+      },
+    ],
+    live: {
+      intro: 'Open a PR into main-demo-release-loop with a visible change. The next flow needs a change that can fail for a user.',
+      steps: [
+        'Add the `agent-verify` and `auto-merge` labels to the PR.',
+        'Follow the PR verify run on expo.dev. The verdict appears in about 10 minutes, and a pass merges the PR.',
+        'Follow the release-loop ship run. An update takes a few minutes; a new build takes longer.',
+      ],
+    },
+    upkeep: {
+      intro: 'The weekly refresh resets main-demo-release-loop to main and opens this PR again, with the agent-verify and auto-merge labels.',
+      steps: [
+        'Refresh only this group: `eas workflow:run refresh-demos.yml --ref main -F demos=release-loop` in `apps/demo-app`.',
+        'The PR text and the change are in `scripts/demo/scenarios.mjs` (scenario release-loop).',
+        'The first run after a native change makes a new release-loop build, so it takes longer.',
+      ],
+      files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The release-loop scenario' }],
+    },
+  },
+  {
+    id: 'rl-observe',
+    app: 'demo-todo',
+    title: 'Expo Observe catches what the tests missed',
+    tagline:
+      'A user tries the new version and the app closes. Expo Observe records the crash, the session before it, and the user\'s feedback. A new error group starts a workflow that files the issue.',
+    services: ['Expo Observe', 'EAS Workflows', 'EAS CLI'],
+    duration: 'About 10 minutes live',
+    trigger: 'A new error group in Expo Observe',
+    why: [
+      'No test catches everything. Some bugs show up only when real people use the app in ways nobody planned for.',
+      'Expo Observe shows performance, errors and what users do, from the field. It finds a new error the first time it happens, with the session that led to it.',
+      'A new error can start a workflow at once. The team gets an issue with the stack trace, the steps before the error, and what the user said, before anyone opens a dashboard.',
+    ],
+    sources: [
+      { label: 'demo:release-loop', kind: 'pr', head: 'demo/release-loop' },
+      { label: 'demo:release-loop', kind: 'issue' },
+    ],
+    steps: [
+      {
+        title: 'A user tries the new version',
+        body: [
+          'The app downloads the update when it starts. Admin shows the running update.',
+          'The user checks a task, clears the history, then taps Undo. The task is gone, so the app closes.',
+          'The agents in the last flow did not clear the history first, so they did not see this.',
+        ],
+        visual: {
+          type: 'screenshots',
+          on: 'pr',
+          match: 'Released to the release-loop channel',
+          caption: 'Screenshots from the user session',
+          mock: [
+            { label: 'Screenshot 1', title: 'Admin', rows: ['Channel: release-loop', 'Runtime version: 1.0.0', 'Running update: 01a2…'], highlight: [2] },
+            { label: 'Screenshot 3', title: 'Done', rows: ['Nothing completed yet.', 'Undo last check'], highlight: [1] },
+          ],
+        },
+      },
+      {
+        title: 'Observe records the error and the feedback',
+        body: [
+          'Expo Observe records the crash on the next launch. It groups errors by fingerprint, and each update channel has its own environment.',
+          'The user also sent feedback from the app. Feedback lands in Observe next to the error and the session.',
+        ],
+        visual: { type: 'observe', panel: 'errors', caption: 'Errors in Expo Observe' },
+        links: [{ label: 'Errors in Expo Observe', url: `${OBSERVE_URL}/errors` }],
+      },
+      {
+        title: 'The session that led to the error',
+        body: [
+          'Each session is a timeline: the launch, the update download, each screen, the custom events, and the error. It shows the exact steps that broke the app.',
+        ],
+        visual: { type: 'observe', panel: 'session', caption: 'The session with the error' },
+      },
+      {
+        title: 'A new error group starts a workflow',
+        body: [
+          'The workflow trigger on.observe.new_error runs once for each new error group. This one listens to the release-loop environment.',
+          'The event has no stack trace, so a job reads one occurrence, its session, and recent feedback with eas observe commands.',
+        ],
+        visual: {
+          type: 'code',
+          file: '.eas/workflows/observe-error.yml',
+          language: 'yaml',
+          code: "on:\n  observe:\n    new_error:\n      environments: [release-loop]\n\njobs:\n  issue:\n    steps:\n      - run: node scripts/demo/observe-error-context.mjs\n      - run: node .eas/agents/github.mjs observe-error-issue",
+        },
+        files: [
+          { path: '.eas/workflows/observe-error.yml', note: 'The new_error trigger' },
+          { path: 'scripts/demo/observe-error-context.mjs', note: 'Stack trace, session and feedback with eas observe' },
+          { path: 'src/app/_layout.tsx', note: 'Observe environment = update channel' },
+        ],
+      },
+      {
+        title: 'The issue tells the whole story',
+        body: [
+          'The issue has the error, the stack trace, what the user did before it, and the user\'s feedback. A person or an agent can start from it.',
+        ],
+        visual: { type: 'issue' },
+      },
+    ],
+    live: {
+      intro: 'Use the app from the release-loop channel and make an error that Observe has not seen before.',
+      steps: [
+        'Start a simulator with the release-loop build, or switch a preview build to the release-loop channel in Admin.',
+        'Make a new error, for example the Undo crash with a new task title.',
+        'Open the app again so it sends the crash. Observe starts observe-error.yml within a few minutes.',
+      ],
+    },
+    upkeep: {
+      intro: 'The user session in the ship workflow makes the error each week. The error message has the task title, which the agent picks at random, so it is a new error group each time.',
+      steps: [
+        'Observe starts a workflow only for a new error group. The same message again does not start it.',
+        'Test errors from the Admin tab are skipped.',
+      ],
+    },
+  },
+  {
+    id: 'rl-fix',
+    app: 'demo-todo',
+    title: 'An agent fixes the error, and the fix ships as an update',
+    tagline:
+      'The workflow comments /agent on the issue. An Agent Session reads the error, the session and the feedback, and opens a fix PR. Agents verify it, it merges, and it ships as an update. A user session shows the fix running.',
+    services: ['Agent Sessions', 'Expo sandboxes', 'Expo Simulators', 'EAS Update', 'EAS Workflows'],
+    duration: 'About 25 minutes live',
+    trigger: 'Comment /agent on the issue',
+    why: [
+      'Feedback comes from many places: errors, sessions, and what users say. An agent can read all of it together and start the fix.',
+      'The fix goes through the same checks as any PR: agents test it on simulators before it merges.',
+      'A fix that changes only JavaScript reaches users as an update, in minutes, without a store release.',
+    ],
+    sources: [
+      { label: 'demo:release-loop', kind: 'issue' },
+      { label: 'demo:release-loop', kind: 'pr', head: 'agent-session/' },
+    ],
+    steps: [
+      {
+        title: 'The workflow asks an agent to fix it',
+        body: ['The issue gets an /agent comment. An Agent Session starts in an Expo sandbox from the release branch.'],
+        visual: {
+          type: 'comment',
+          on: 'issue',
+          match: 'An Agent Session is working',
+          title: 'The workflow acknowledges the request',
+          mock: { author: 'keith-kurak', body: '🤖 An Agent Session is working on this issue. Follow the run.' },
+        },
+        files: [{ path: '.eas/workflows/issue-to-pr.yml', note: 'Builds on the release branch for a release-loop issue' }],
+      },
+      {
+        title: 'The agent opens a fix PR',
+        body: ['The agent reads the stack trace and the steps before the error, finds the cause, and makes the smallest fix. A normal job opens the PR.'],
+        visual: { type: 'pr' },
+      },
+      {
+        title: 'Agents verify the fix, and it merges',
+        body: ['The fix PR has the same labels, so two agents test it on simulators. A pass merges it.'],
+        visual: {
+          type: 'comment',
+          on: 'pr',
+          match: 'Agent verification',
+          title: 'The verdict on the fix',
+          mock: { author: 'expo', bot: true, body: '## ✅ Agent verification: PASS' },
+        },
+      },
+      {
+        title: 'The fix ships as an update',
+        body: [
+          'The fingerprint matches, so the fix ships as an update to the same channel. A user session starts the same build: it downloads the update at launch, and Undo works.',
+        ],
+        visual: {
+          type: 'screenshots',
+          on: 'pr',
+          match: 'Released to the release-loop channel',
+          caption: 'Screenshots from the user session on the fixed update',
+          mock: [{ label: 'Screenshot 1', title: 'Admin', rows: ['Channel: release-loop', 'Running update: 01a2…'], highlight: [1] }],
+        },
+      },
+    ],
+    live: {
+      intro: 'Use the issue from the last flow.',
+      steps: [
+        'Comment `/agent` on the issue (observe-error.yml does this for you).',
+        'The fix PR appears in about 10 minutes. Agents verify it, and a pass merges it.',
+        'Follow the release-loop ship run. The comment on the fix PR shows the update running.',
+      ],
+    },
+    upkeep: {
+      intro: 'This flow has no refresh of its own: the error from the last flow starts it.',
+      steps: ['If the agent opens no PR, comment `/agent` on the issue again.'],
+    },
+  },
 ];
 
 export const getDemo = (id: string) => DEMOS.find((d) => d.id === id);
@@ -657,6 +954,7 @@ export const getDemo = (id: string) => DEMOS.find((d) => d.id === id);
 // in order, with one overview and one "Run it live" for the whole story.
 export type Group = {
   id: string;
+  app: string;
   title: string;
   tagline: string;
   flows: string[];
@@ -671,6 +969,7 @@ export type Group = {
 export const GROUPS: Group[] = [
   {
     id: 'agent-pipeline',
+    app: 'demo-todo',
     title: 'From issue to verified PR',
     tagline:
       'One /agent comment on an issue starts the whole story. An Agent Session writes the change and opens a PR. The PR then starts two more flows: agents test it on simulators, and a zero-token e2e smoke replays on a hosted simulator.',
@@ -701,6 +1000,41 @@ export const GROUPS: Group[] = [
         'When the Tasks screen changes, record the e2e agent step again (see the e2e smoke flow).',
       ],
       files: [{ path: 'scripts/demo/scenarios.mjs', note: 'The issue text and the /agent comment' }],
+    },
+  },
+  {
+    id: 'release-loop',
+    app: 'demo-todo',
+    title: 'From PR to production and back',
+    tagline:
+      'A PR passes agent verification and ships as an over-the-air update. A user hits a bug that no test caught. Expo Observe catches the new error, an agent fixes it, and the fix ships the same way.',
+    flows: ['rl-verify', 'rl-observe', 'rl-fix'],
+    duration: 'About 60 minutes live, or show the last run',
+    trigger: 'Add the agent-verify label to a PR',
+    why: [
+      'Developers are going faster, and testing is the bottleneck. Agent verification tests each PR on simulators, for any native app, with no test to write.',
+      'Expo Observe shows how the app performs and what users do, and it detects a new error early, with the session that led to it.',
+      'An agent reads the error, the session and the feedback together, and fixes it. The fix ships as an update when the native code did not change.',
+    ],
+    live: {
+      intro: 'The whole loop takes about an hour. Start it before the talk, show the last run, then come back to the live one.',
+      steps: [
+        'Run `eas workflow:run refresh-demos.yml --ref main -F demos=release-loop` in `apps/demo-app`. It opens the PR with the labels.',
+        'Follow PR verify, then the release-loop ship run on expo.dev.',
+        'After the user session, Observe starts observe-error.yml, which files the issue and comments /agent.',
+        'The fix PR is verified, merges, and ships. The comment on the fix PR shows the update running.',
+      ],
+    },
+    upkeep: {
+      intro: 'The weekly refresh resets main-demo-release-loop to main and opens the feature PR again. Everything after that runs by itself.',
+      steps: [
+        'Refresh only this group: `eas workflow:run refresh-demos.yml --ref main -F demos=release-loop` in `apps/demo-app`.',
+        'If the chain stops, see which workflow failed on expo.dev: pr-verify, release-loop-ship, observe-error, or issue-to-pr.',
+      ],
+      files: [
+        { path: '.eas/workflows/release-loop-ship.yml', note: 'Ship on merge' },
+        { path: '.eas/workflows/observe-error.yml', note: 'New Observe error to issue' },
+      ],
     },
   },
 ];

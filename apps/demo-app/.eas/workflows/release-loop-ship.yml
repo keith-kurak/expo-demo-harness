@@ -56,12 +56,26 @@ jobs:
     name: Publish an update (same fingerprint)
     needs: [get_build, plan]
     if: ${{ needs.get_build.outputs.build_id }}
-    type: update
     environment: preview
-    params:
-      channel: release-loop
-      platform: ios
-      message: ${{ needs.plan.outputs.message }}
+    env:
+      MESSAGE: ${{ needs.plan.outputs.message }}
+    outputs:
+      group: ${{ steps.publish.outputs.group }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      # eas update with source maps, so Expo Observe shows the original file
+      # and line for an error from this update.
+      - id: publish
+        outputs: [group]
+        run: |
+          set -euo pipefail
+          npx --yes eas-cli@latest update --channel release-loop --platform ios \
+            --environment preview --message "$MESSAGE" --upload-source-maps \
+            --non-interactive --json > /tmp/update.json
+          GROUP=$(node -e "const u=JSON.parse(require('fs').readFileSync('/tmp/update.json','utf8'));console.log((Array.isArray(u)?u[0]:u).group)")
+          echo "Update group: $GROUP"
+          set-output group "$GROUP"
 
   build_ios:
     name: Make a new build (native change)
@@ -121,7 +135,7 @@ jobs:
       WORKFLOW_URL: ${{ workflow.url }}
       REPORT_TITLE: '🚀 Released to the release-loop channel'
       UPDATE_STATUS: ${{ after.update.status }}
-      UPDATE_GROUP: ${{ after.update.outputs.first_update_group_id }}
+      UPDATE_GROUP: ${{ after.update.outputs.group }}
       PAYLOAD_FILE: /tmp/ship-comment.md
       GITHUB_REPOSITORY: ${{ github.repository || '' }}
       GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner || '' }}

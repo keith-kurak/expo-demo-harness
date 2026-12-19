@@ -32,6 +32,7 @@ export default function GroupPage() {
       live={group.live}
       upkeep={group.upkeep}
       why={group.why}
+      app={group.app}
       compare={group.compare}
       step={Number(step ?? 0) || 0}
       loading={loading}

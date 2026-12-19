@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { DemoCard } from '@/components/demo-card';
 import { Inline } from '@/components/markdown';
 import { REPORT_PATTERN, StepVisual } from '@/components/visuals';
-import { EXPO_PROJECT, fileUrl, type Compare, type Demo, type Step, type Upkeep } from '@/demos';
+import { EXPO_PROJECT, fileUrl, getApp, type Compare, type Demo, type Step, type Upkeep } from '@/demos';
 import { findComment, findRun, timeAgo, type Evidence } from '@/lib/github';
 
 // One walkthrough page: an overview, the steps of one or more flows, and
@@ -29,6 +29,7 @@ export type WalkthroughProps = {
   upkeep: Upkeep;
   why: string[];
   compare?: Compare;
+  app: string;
   step: number;
   loading: boolean;
   error?: string;
@@ -136,7 +137,8 @@ export function Walkthrough(props: WalkthroughProps) {
   );
 }
 
-function Overview({ tagline, trigger, duration, services, flows, why, compare }: WalkthroughProps) {
+function Overview({ tagline, trigger, duration, services, flows, why, compare, app: appId }: WalkthroughProps) {
+  const app = getApp(appId);
   const files = new Map<string, string>();
   for (const f of flows)
     for (const s of f.demo.steps) for (const file of s.files ?? []) if (!files.has(file.path)) files.set(file.path, file.note);
@@ -156,6 +158,19 @@ function Overview({ tagline, trigger, duration, services, flows, why, compare }:
       </div>
       {compare ? <CompareTable compare={compare} /> : null}
       <div className="facts">
+        <div>
+          <span className="k">App</span>
+          <span>
+            {app.name} ·{' '}
+            <a href={fileUrl(`/${app.dir}`).replace('/blob/', '/tree/')} target="_blank" rel="noreferrer">
+              <code>{app.dir}</code>
+            </a>{' '}
+            ·{' '}
+            <a href={app.expoProject} target="_blank" rel="noreferrer">
+              Expo project
+            </a>
+          </span>
+        </div>
         <div>
           <span className="k">Trigger</span>
           <span>{trigger}</span>

@@ -68,7 +68,13 @@ async function newest(source: Source): Promise<Item | undefined> {
   const items = await get<Item[]>(
     `/repos/${REPO}/issues?state=all&labels=${encodeURIComponent(source.label)}&sort=created&direction=desc&per_page=10`,
   );
-  return items.find((i) => (source.kind === 'pr' ? i.pull_request : !i.pull_request));
+  if (source.kind === 'issue') return items.find((i) => !i.pull_request);
+  for (const item of items.filter((i) => i.pull_request)) {
+    if (!source.head) return item;
+    const pull = await get<Pull>(`/repos/${REPO}/pulls/${item.number}`);
+    if (pull.head.ref.startsWith(source.head)) return item;
+  }
+  return undefined;
 }
 
 const RUN_PATTERN = /https:\/\/expo\.dev\/accounts\/[\w-]+\/projects\/[\w-]+\/workflows\/[0-9a-f-]{36}/g;
@@ -112,7 +118,9 @@ export async function loadEvidence(demo: Demo): Promise<Evidence> {
 export function findRun(evidence: Evidence | undefined, on: 'issue' | 'pr', match: string) {
   if (!evidence) return undefined;
   const pattern = new RegExp(match);
-  const list = (on === 'issue' ? evidence.issueComments : evidence.prComments).filter((c) => pattern.test(c.body));
+  // An issue's own body can link its run too (observe-error.yml writes one).
+  const own = on === 'issue' && evidence.issue ? [{ body: evidence.issue.body ?? '', created_at: evidence.issue.created_at }] : [];
+  const list = [...own, ...(on === 'issue' ? evidence.issueComments : evidence.prComments)].filter((c) => pattern.test(c.body));
   for (const c of [...list].reverse()) {
     const url = c.body.match(RUN_PATTERN)?.[0];
     if (url) return { url, at: c.created_at };
@@ -122,7 +130,9 @@ export function findRun(evidence: Evidence | undefined, on: 'issue' | 'pr', matc
 
 // The Observe data snapshot that observe-report.mjs puts in its comment.
 export function findObserveSnapshot(evidence: Evidence | undefined): ObserveSnapshot | undefined {
-  const comments = evidence?.issueComments ?? [];
+  // observe-report.mjs comments one; observe-error.yml puts one in the issue body.
+  const own = evidence?.issue ? [{ body: evidence.issue.body ?? '', html_url: evidence.issue.html_url }] : [];
+  const comments = [...own, ...(evidence?.issueComments ?? [])];
   for (const c of [...comments].reverse()) {
     const m = c.body.match(/<!-- observe-snapshot:([A-Za-z0-9+/=]+) -->/);
     if (!m) continue;
@@ -138,6 +148,7 @@ export type Stat = { count: number; median: number; p90: number } | null;
 export type ObserveSnapshot = {
   at: string;
   days: number;
+  environment?: string;
   users: number;
   eventCount: number;
   commentUrl: string;

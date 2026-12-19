@@ -31,6 +31,7 @@ export default function DemoPage() {
       live={demo.live}
       upkeep={demo.upkeep}
       why={demo.why}
+      app={demo.app}
       compare={demo.compare}
       step={Number(step ?? 0) || 0}
       loading={loading}

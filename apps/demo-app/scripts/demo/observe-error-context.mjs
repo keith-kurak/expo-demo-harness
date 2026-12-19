@@ -29,6 +29,7 @@ function eas(args) {
 
 const env = environment ? ['--environment', environment] : [];
 const sections = [];
+let errorSession = null;
 
 // The error can take a minute to be readable after the trigger.
 let occurrence;
@@ -41,7 +42,9 @@ if (occurrence) {
   const frames = String(occurrence.stacktrace ?? '')
     .split('\n')
     .filter((line) => !line.includes('/node_modules/') && !line.includes('InternalBytecode'))
-    .slice(0, 12);
+    .slice(0, 12)
+    // Paths inside a simulator or a bundle are long: keep the file name.
+    .map((line) => line.replace(/\(address at [^)]*\/([^/)]+)\)/, '($1)'));
   sections.push(
     '### Stack trace (first occurrence)',
     '',
@@ -53,10 +56,12 @@ if (occurrence) {
     ''
   );
 
-  const session = occurrence.sessionId && eas(['observe:session', occurrence.sessionId, '--sort', 'oldest', ...env]);
+  const session = occurrence.sessionId && eas(['observe:session', occurrence.sessionId]);
+  errorSession = session?.entries?.length ? session : null;
   if (session?.entries?.length) {
     const errorAt = Date.parse(occurrence.timestamp);
-    const before = session.entries.filter((e) => Date.parse(e.timestamp) <= errorAt + 1000).slice(-15);
+    const sorted = [...session.entries].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const before = sorted.filter((e) => Date.parse(e.timestamp) <= errorAt + 1000).slice(-15);
     const start = Date.parse(before[0]?.timestamp ?? occurrence.timestamp);
     const time = (t) => {
       const s = Math.max(0, Math.round((Date.parse(t) - start) / 1000));
@@ -92,5 +97,56 @@ if (reports.length) {
   );
 }
 
+// A data snapshot for the guide app (apps/guide): this environment's errors and
+// the session of the error, in the shape that observe-report.mjs writes.
+const days = 2;
+const versions = eas(['observe:versions', '--days', String(days), ...env]);
+const list = Array.isArray(versions) ? versions : [];
+const snapshot = {
+  at: new Date().toISOString(),
+  days,
+  environment,
+  users: list.reduce((n, v) => n + (v.uniqueUserCount ?? 0), 0),
+  eventCount: list.reduce((n, v) => n + (v.eventCount ?? 0), 0),
+  versions: list.map((v) => ({
+    platform: v.platform,
+    appVersion: v.appVersion,
+    users: v.uniqueUserCount,
+    events: v.eventCount,
+    builds: (v.buildNumbers ?? []).map((b) => ({ number: b.appBuildNumber, easBuilds: (b.easBuilds ?? []).map((e) => e.easBuildId) })),
+    updates: (v.updates ?? []).length,
+  })),
+  startup: [],
+  routes: [],
+  events: [],
+  errors: (eas(['observe:errors', '--days', String(days), ...env])?.errors ?? []).slice(0, 5).map((e) => ({
+    type: e.type,
+    message: String(e.message).slice(0, 200),
+    source: e.source,
+    fatal: e.isFatal,
+    count: e.eventCount,
+    users: e.uniqueUserCount,
+    sessions: e.affectedSessionCount,
+    firstSeen: e.firstSeenAt,
+    lastSeen: e.lastSeenAt,
+  })),
+  session: errorSession && {
+    id: errorSession.sessionId,
+    device: errorSession.metadata?.deviceModel,
+    os: `${errorSession.metadata?.deviceOs ?? ''} ${errorSession.metadata?.deviceOsVersion ?? ''}`.trim(),
+    appVersion: errorSession.metadata?.appVersion,
+    entries: errorSession.entries.slice(-40).map((e) => ({
+      t: e.timestamp,
+      source: e.source,
+      name: e.name,
+      value: typeof e.value === 'number' ? e.value : undefined,
+      url: e.customParams?.url,
+      severity: e.severityText,
+      props: (e.properties ?? []).slice(0, 3).map((p) => `${p.key}=${String(p.value).slice(0, 80)}`),
+    })),
+  },
+};
+sections.push(`<!-- observe-snapshot:${Buffer.from(JSON.stringify(snapshot)).toString('base64')} -->`, '');
+
 writeFileSync(output, sections.join('\n'));
-console.log(sections.join('\n') || 'No extra context found.');
+console.log(sections.join('\n').replace(/<!-- observe-snapshot:.*? -->/, '<!-- observe-snapshot -->'));

@@ -24,6 +24,7 @@ export function ObservePanel({ panel, caption, evidence }: { panel: Panel; capti
           <b>Expo Observe</b>
           <span className="obs-filter">{platforms(snapshot)}</span>
           <span className="obs-filter">{releases(snapshot)}</span>
+          {snapshot.environment ? <span className="obs-filter">Environment: {snapshot.environment}</span> : null}
           <span className="obs-filter">Last {snapshot.days} days</span>
           <a className="push" href={OBSERVE_URL} target="_blank" rel="noreferrer">
             Open on expo.dev ↗
