@@ -28,7 +28,7 @@ Job logs and simulator recordings expire, so the evidence must be recent.
 - **[refresh-demos.yml](apps/demo-app/.eas/workflows/refresh-demos.yml)** runs every Monday. It closes last week's demo issues and PRs (label `demo-run`), deletes their branches, then starts each demo again: it opens the demo PR and comments `/explore`, and files the demo issue and comments `/agent`. That chain also starts PR verify and the e2e smoke. The scenarios are in [scenarios.mjs](apps/demo-app/scripts/demo/scenarios.mjs).
 - **[health-check.yml](apps/demo-app/.eas/workflows/health-check.yml)** runs every day. It checks the GitHub token, the Expo token, Expo Simulators access, the Agent Sessions (Claude Code) connection, and the age and result of each demo's evidence. It updates the [Demo health](../../issues?q=label%3Ademo-health) issue and comments there only when the status changes. The run fails when a check fails.
 
-Before a talk, refresh by hand, about 20 minutes ahead:
+The schedules keep the evidence recent, so you can usually present without a refresh. To get a newer run on demand (a full refresh takes about 20 minutes):
 
 ```bash
 cd apps/demo-app

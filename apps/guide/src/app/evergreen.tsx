@@ -52,10 +52,15 @@ export default function Evergreen() {
             Sessions connection, and the age of each demo&apos;s evidence.
           </li>
         </ul>
-        <h2>Before a talk</h2>
+        <h2>Refresh on demand (optional)</h2>
+        <p className="muted">
+          The schedules above keep the evidence recent, so you can usually present with what is there. Check the health
+          status below. Refresh by hand only when you want a newer run, or when the health check reports a problem. A
+          full refresh takes about 20 minutes.
+        </p>
         <ul>
           <li>
-            Refresh everything about 20 minutes before: <code>eas workflow:run refresh-demos.yml --ref main</code> in{' '}
+            Refresh everything: <code>eas workflow:run refresh-demos.yml --ref main</code> in{' '}
             <code>apps/demo-app</code>.
           </li>
           <li>
