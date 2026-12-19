@@ -4,7 +4,8 @@ name: Issue to PR (Agent Session)
 # Only the repository owner, members, and collaborators can start it.
 #   1. `ack` answers on the issue with a link to this run.
 #   2. `change`, the agent, makes the change in a sandbox at the latest commit
-#      of the default branch, and uploads the patch and a summary.
+#      of the base branch (main, or main-demo-release-loop for an issue with
+#      the demo:release-loop label), and uploads the patch and a summary.
 #   3. `open_pr` applies the patch, pushes `agent-session/issue-<number>`,
 #      opens a PR, and adds the `agent-verify` label. The label starts
 #      pr-verify.yml, and the new PR starts e2e-pr.yml.
@@ -31,14 +32,25 @@ jobs:
       WORKFLOW_URL: ${{ workflow.url }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      sha: ${{ steps.base.outputs.sha }}
     steps:
       - uses: eas/checkout
       - run: |
           printf '🤖 An Agent Session is working on this issue. [Follow the run](%s).\n' "$WORKFLOW_URL" > /tmp/comment.md
           node .eas/agents/github.mjs comment "$ISSUE_NUMBER" /tmp/comment.md
+      # A release-loop issue builds on that demo's branch; others on main.
+      - id: base
+        outputs: [base, sha]
+        run: |
+          BASE=$(node .eas/agents/github.mjs base-for-issue "$ISSUE_NUMBER")
+          set-output base "$BASE"
+          set-output sha "$(node .eas/agents/github.mjs branch-sha "$BASE")"
 
   change:
     name: Agent makes the change in a sandbox
+    needs: [ack]
     type: agent
     params:
       agent_kind: claude-code
@@ -54,9 +66,9 @@ jobs:
         This runs in CI. No person reads your messages until the end, so do not ask questions: use the values here. You have no local shell. Use the Expo tools. Creating the sandbox below is approved: the job sets the usage limits.
 
         - Expo project: appId ${{ app.id }} (@${{ account.name }}/${{ app.slug }})
-        - Commit: ${{ github.sha }}
+        - Commit: ${{ needs.ack.outputs.sha }} (branch ${{ needs.ack.outputs.base }})
 
-        1. Create one sandbox with sandbox_create: appId above, LINUX, MEDIUM, project source gitRef ${{ github.sha }}, maximum duration 25 minutes, waitForReady true. Run each command below in it with sandbox_exec. It has no GitHub or Expo login. The working directory is the root of a monorepo. The app is in apps/demo-app: run every project command there (`cd apps/demo-app && ...`), and change only files in apps/demo-app. Its node_modules are not installed: run `cd apps/demo-app && npm ci --no-audit --no-fund` before the type check.
+        1. Create one sandbox with sandbox_create: appId above, LINUX, MEDIUM, project source gitRef ${{ needs.ack.outputs.sha }}, maximum duration 25 minutes, waitForReady true. Run each command below in it with sandbox_exec. It has no GitHub or Expo login. The working directory is the root of a monorepo. The app is in apps/demo-app: run every project command there (`cd apps/demo-app && ...`), and change only files in apps/demo-app. Its node_modules are not installed: run `cd apps/demo-app && npm ci --no-audit --no-fund` before the type check.
         2. Read the issue and the request at the end of this prompt. Read apps/demo-app/AGENTS.md, then the code that the change touches. Use commands such as `cat`, `sed -n`, `ls`, and `grep -rn`.
         3. Make the smallest change that does what the issue asks. Use the style of the code around the change. To write a file, use a quoted heredoc (`cat > path <<'EOF'`) or a short `node -e` script. Do not change files in .eas, .github, or node_modules.
         4. If the change needs a new package, run `npx expo install <package>` in apps/demo-app. Then read the package files in node_modules to learn its API. Do not add packages in another way. 
@@ -80,10 +92,11 @@ jobs:
 
   open_pr:
     name: Open the pull request
-    needs: [change]
+    needs: [ack, change]
     environment: preview # GITHUB_TOKEN
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BASE_BRANCH: ${{ needs.ack.outputs.base }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
     steps:

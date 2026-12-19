@@ -56,7 +56,10 @@ for (const item of open) {
 // agent-session PR left open from an older issue too.
 const agentPulls = await gh('GET', `{repo}/pulls?state=open&per_page=100`);
 for (const pr of agentPulls) {
-  if (!pr.head.ref.startsWith('agent-session/') || !ids.includes('issue-to-pr')) continue;
+  if (!pr.head.ref.startsWith('agent-session/')) continue;
+  const prBase = pr.base.ref;
+  const owner = prBase === 'main-demo-release-loop' ? 'release-loop' : 'issue-to-pr';
+  if (!ids.includes(owner)) continue;
   await gh('PATCH', `{repo}/pulls/${pr.number}`, { state: 'closed' });
   await gh('DELETE', `{repo}/git/refs/heads/${pr.head.ref}`, null, { allow404: true });
   console.log(`Closed agent PR #${pr.number}`);
@@ -72,8 +75,23 @@ if (cleanupOnly) {
 const appPrefix = (process.env.APP_PATH ?? '').replace(/^\/+|\/+$/g, '');
 const repoPath = (path) => (appPrefix ? `${appPrefix}/${path}` : path);
 
+// Points the scenario's own base branch at the default branch, so each run
+// starts clean. The push starts release-loop-ship.yml, which ships the baseline.
+async function resetBase(branch) {
+  const main = await gh('GET', `{repo}/git/ref/heads/${base}`);
+  const existing = await gh('GET', `{repo}/git/ref/heads/${branch}`, null, { allow404: true });
+  if (existing) {
+    await gh('PATCH', `{repo}/git/refs/heads/${branch}`, { sha: main.object.sha, force: true });
+  } else {
+    await gh('POST', '{repo}/git/refs', { ref: `refs/heads/${branch}`, sha: main.object.sha });
+  }
+  console.log(`Reset ${branch} to ${base} (${main.object.sha.slice(0, 7)})`);
+}
+
 async function startPr(id, scenario) {
-  const head = await gh('GET', `{repo}/git/ref/heads/${base}`);
+  const prBase = scenario.base ?? base;
+  if (scenario.resetBase) await resetBase(prBase);
+  const head = await gh('GET', `{repo}/git/ref/heads/${prBase}`);
   const branch = `${scenario.branchPrefix}-${stamp}-${Date.now().toString(36)}`;
   await gh('POST', '{repo}/git/refs', { ref: `refs/heads/${branch}`, sha: head.object.sha });
 
@@ -93,11 +111,13 @@ async function startPr(id, scenario) {
     });
   }
 
-  const pr = await gh('POST', '{repo}/pulls', { title: scenario.title, head: branch, base, body: scenario.body });
+  const pr = await gh('POST', '{repo}/pulls', { title: scenario.title, head: branch, base: prBase, body: scenario.body });
   await gh('POST', `{repo}/issues/${pr.number}/labels`, { labels: scenario.labels });
-  // Give the Expo GitHub app a moment to see the new PR before the comment.
-  await new Promise((r) => setTimeout(r, 5000));
-  await gh('POST', `{repo}/issues/${pr.number}/comments`, { body: scenario.comment });
+  if (scenario.comment) {
+    // Give the Expo GitHub app a moment to see the new PR before the comment.
+    await new Promise((r) => setTimeout(r, 5000));
+    await gh('POST', `{repo}/issues/${pr.number}/comments`, { body: scenario.comment });
+  }
   return pr.html_url;
 }
 

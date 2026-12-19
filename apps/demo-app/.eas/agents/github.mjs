@@ -106,7 +106,7 @@ switch (command) {
       console.log(open[0].html_url);
       break;
     }
-    const { default_branch: base } = await request('GET', repo);
+    const base = process.env.BASE_BRANCH || (await request('GET', repo)).default_branch;
     const pullRequest = await request('POST', `${repo}/pulls`, {
       head: branch,
       base,
@@ -116,6 +116,43 @@ switch (command) {
     console.log(pullRequest.html_url);
     break;
   }
+  case 'merge-if-labeled': {
+    // Merges the PR only when it has the label. Prints what it did.
+    const [number, label] = args;
+    const pr = await request('GET', `${repo}/pulls/${number}`);
+    if (!pr.labels.some(l => l.name === label)) {
+      console.log(`PR #${number} has no ${label} label. Not merging.`);
+      break;
+    }
+    if (pr.state !== 'open') {
+      console.log(`PR #${number} is ${pr.state}. Not merging.`);
+      break;
+    }
+    const merged = await request('PUT', `${repo}/pulls/${number}/merge`, {
+      merge_method: 'merge',
+      sha: pr.head.sha,
+    });
+    console.log(`Merged PR #${number} into ${pr.base.ref}: ${merged.sha}`);
+    break;
+  }
+  case 'base-for-issue': {
+    // The base branch for an agent's PR. A release-loop issue builds on the
+    // demo's own branch; other issues on the default branch.
+    const issue = await request('GET', `${repo}/issues/${args[0]}`);
+    const names = issue.labels.map(l => l.name);
+    if (names.includes('demo:release-loop')) {
+      console.log('main-demo-release-loop');
+    } else {
+      const { default_branch } = await request('GET', repo);
+      console.log(default_branch);
+    }
+    break;
+  }
+  case 'branch-sha': {
+    const ref = await request('GET', `${repo}/git/ref/heads/${args[0]}`);
+    console.log(ref.object.sha);
+    break;
+  }
   case 'author-email': {
     const user = await request('GET', '/user');
     console.log(`${user.id}+${user.login}@users.noreply.github.com`);
@@ -123,7 +160,7 @@ switch (command) {
   }
   case 'observe-error-issue': {
     // Opens an issue for a new Expo Observe error group. The values come from
-    // the observe.event context (see .eas/workflows/observe-error-to-issue.yml).
+    // the observe.event context (see .eas/workflows/observe-error.yml).
     const e = name => process.env[name] || '';
     const fingerprint = e('OBSERVE_FINGERPRINT');
     const label = 'observe-error';
@@ -159,6 +196,9 @@ switch (command) {
     const message = e('OBSERVE_EXCEPTION_MESSAGE');
     const summary = message ? `${type}: ${message}` : type;
     const title = summary.length > 200 ? `${summary.slice(0, 199)}…` : summary;
+    const context = e('OBSERVE_CONTEXT_FILE')
+      ? await readFile(e('OBSERVE_CONTEXT_FILE'), 'utf8').catch(() => '')
+      : '';
     const body = [
       marker,
       'Expo Observe found a new error group.',
@@ -169,19 +209,21 @@ switch (command) {
       '',
       details,
       '',
+      context,
       links,
     ].join('\n');
+    const extra = e('OBSERVE_LABELS').split(',').map(l => l.trim()).filter(Boolean);
     const issue = await request('POST', `${repo}/issues`, {
       title,
       body,
-      labels: [label],
+      labels: [label, ...extra],
     });
     console.log(issue.html_url);
     break;
   }
   default:
     console.error(
-      `Unknown command "${command}". Use issue, pr-diff, add-label, copy-demo-labels, remove-label, comment, open-pull-request, author-email, or observe-error-issue.`
+      `Unknown command "${command}". Use issue, pr-diff, add-label, copy-demo-labels, remove-label, comment, open-pull-request, merge-if-labeled, base-for-issue, branch-sha, author-email, or observe-error-issue.`
     );
     process.exit(1);
 }

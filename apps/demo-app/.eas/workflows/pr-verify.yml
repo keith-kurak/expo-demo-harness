@@ -167,6 +167,7 @@ jobs:
       WORKFLOW_URL: ${{ workflow.url }}
     outputs:
       payload: ${{ steps.render.outputs.payload }}
+      verdict: ${{ steps.render.outputs.verdict }}
     steps:
       - uses: eas/checkout
       - id: iphone_verdict
@@ -193,7 +194,7 @@ jobs:
       - uses: eas/install_node_modules
       - id: render
         name: Read both sessions and make the comment
-        outputs: [payload]
+        outputs: [payload, verdict]
         run: |
           node .eas/agents/pr-verify-report.mjs \
             "iPhone=${{ steps.iphone_verdict.outputs.artifact_path }}=${{ steps.iphone_session.outputs.artifact_path }}=screenshots" \
@@ -205,3 +206,18 @@ jobs:
     type: github-comment
     params:
       payload: ${{ needs.report.outputs.payload }}
+
+  # A PR with the auto-merge label merges when both agents pass. The release
+  # loop demo uses it: the merge ships the change (release-loop-ship.yml).
+  merge:
+    name: Merge the PR (auto-merge label, PASS)
+    needs: [report, comment]
+    if: ${{ needs.report.outputs.verdict == 'PASS' }}
+    environment: preview # GITHUB_TOKEN
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: eas/checkout
+      - run: node .eas/agents/github.mjs merge-if-labeled "$PR_NUMBER" auto-merge

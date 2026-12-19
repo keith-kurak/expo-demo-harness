@@ -1,0 +1,64 @@
+name: Observe error to issue
+
+# Expo Observe found a new error group in the release-loop channel: the app
+# that release-loop-ship.yml publishes. This workflow files a GitHub issue with
+# the error, its stack trace, what the user did before it, and recent user
+# feedback, then comments /agent on it. issue-to-pr.yml makes the fix on
+# main-demo-release-loop, and the fix ships when agent verification passes.
+#
+# Only the release-loop environment: each update channel reports its own
+# Observe environment (src/app/_layout.tsx). The Admin tab's test errors are
+# skipped. A new error group starts this workflow once; repeats do not.
+#
+# Runs from the default branch. Needs GITHUB_TOKEN (secret) in the preview
+# environment.
+
+on:
+  observe:
+    new_error:
+      environments: [release-loop]
+      if: ${{ !contains(observe.event.exception.message, 'Test error from the Admin tab') }}
+
+concurrency:
+  cancel_in_progress: false
+  group: observe-error
+
+jobs:
+  issue:
+    name: File the issue and ask an agent to fix it
+    environment: preview # GITHUB_TOKEN
+    env:
+      OBSERVE_ERROR_ID: ${{ observe.event.id }}
+      OBSERVE_FINGERPRINT: ${{ observe.event.fingerprint.value }}
+      OBSERVE_SEVERITY: ${{ observe.event.severity }}
+      OBSERVE_ENVIRONMENT: ${{ observe.event.environment }}
+      OBSERVE_PLATFORM: ${{ observe.event.platform }}
+      OBSERVE_DEVICE_OS: ${{ observe.event.deviceOs }}
+      OBSERVE_OCCURRED_AT: ${{ observe.event.occurredAt }}
+      OBSERVE_EXCEPTION_TYPE: ${{ observe.event.exception.type }}
+      OBSERVE_EXCEPTION_MESSAGE: ${{ observe.event.exception.message }}
+      OBSERVE_DASHBOARD_URL: https://expo.dev/accounts/${{ account.name }}/projects/${{ app.slug }}/observe/errors
+      OBSERVE_LABELS: demo-run,demo:release-loop
+      OBSERVE_CONTEXT_FILE: /tmp/observe-context.md
+      WORKFLOW_URL: ${{ workflow.url }}
+      GITHUB_REPOSITORY: ${{ github.repository || '' }}
+      GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner || '' }}
+    steps:
+      - uses: eas/checkout
+      # eas observe:* reads the app config, which needs node_modules
+      - uses: eas/install_node_modules
+      - name: Read the stack trace, the session and user feedback
+        run: node scripts/demo/observe-error-context.mjs "$OBSERVE_CONTEXT_FILE"
+      - name: File the issue and comment /agent
+        run: |
+          set -euo pipefail
+          URL=$(node .eas/agents/github.mjs observe-error-issue | tail -n 1)
+          echo "Issue: $URL"
+          cat > /tmp/agent.md <<'MD'
+          /agent Fix the cause of this error. Read the stack trace and what the user did before it. Keep the feature; make it handle this case.
+          MD
+          sed -i 's/^ *//' /tmp/agent.md
+          # The comment comes from the owner of GITHUB_TOKEN, so issue-to-pr.yml
+          # accepts it (OWNER/MEMBER/COLLABORATOR).
+          sleep 5
+          node .eas/agents/github.mjs comment "${URL##*/}" /tmp/agent.md

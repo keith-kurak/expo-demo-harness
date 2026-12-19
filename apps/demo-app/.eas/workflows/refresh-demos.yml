@@ -18,7 +18,7 @@ on:
     inputs:
       demos:
         type: string
-        description: 'all, cleanup, or a comma-separated list of scenario ids (explore, issue-to-pr)'
+        description: 'all, cleanup, or a comma-separated list of scenario ids (explore, issue-to-pr, release-loop)'
         default: all
         required: false
 

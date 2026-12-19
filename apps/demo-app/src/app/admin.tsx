@@ -183,6 +183,29 @@ function ObserveSection() {
     );
   };
 
+  // User feedback lands in Expo Observe next to errors and sessions, so a
+  // new error can be read together with what people said about it.
+  const sendFeedback = () => {
+    Alert.prompt(
+      "Send feedback",
+      "Tell us what happened. The team reads it in Expo Observe.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Send",
+          onPress: async (text?: string) => {
+            const message = text?.trim();
+            if (!message) return;
+            Observe.reportFeedback({ id: "app", message });
+            await Observe.dispatchEvents();
+            Alert.alert("Thanks", "Your feedback was sent.");
+          },
+        },
+      ],
+      "plain-text",
+    );
+  };
+
   const throwUnhandled = () => {
     Alert.alert(
       "Throw an unhandled error?",
@@ -212,6 +235,13 @@ function ObserveSection() {
         onPress={flush}
       >
         <Text>Send events now</Text>
+      </ListItem>
+      <ListItem
+        supportingText="Observe.reportFeedback"
+        trailing={<Text textStyle={{ color: colors.tint }}>Write</Text>}
+        onPress={sendFeedback}
+      >
+        <Text>Send feedback</Text>
       </ListItem>
       <ListItem
         supportingText="Observe.reportError, flushed at once"

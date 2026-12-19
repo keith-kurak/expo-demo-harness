@@ -14,6 +14,9 @@ name: PR e2e smoke (iOS, zero tokens)
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+    # Only PRs into main. The release loop demo uses its own base branch
+    # (main-demo-release-loop) and shows agent verification instead.
+    branches: ['main']
     # The repository is a monorepo: only changes to this app start the smoke.
     paths: ['apps/demo-app/**']
   workflow_dispatch: {}

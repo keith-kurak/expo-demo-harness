@@ -82,7 +82,8 @@ const overall = lanes.some((l) => l.status === 'FAIL')
     : 'INCONCLUSIVE';
 
 const lines = [
-  `## ${icon[overall]} Agent verification: ${overall}`,
+  process.env.REPORT_TITLE ? `## ${process.env.REPORT_TITLE}` : `## ${icon[overall]} Agent verification: ${overall}`,
+  ...(process.env.REPORT_INTRO ? ['', process.env.REPORT_INTRO] : []),
   '',
   '| Device | Verdict | Session |',
   '| --- | --- | --- |',
@@ -92,7 +93,7 @@ const lines = [
         l.sessionUrl ? `[Recording, taps, logs](${l.sessionUrl})` : '—'
       } |`
   ),
-  '| Android | Not set up yet (placeholder job) | — |',
+  ...(process.env.REPORT_TITLE ? [] : ['| Android | Not set up yet (placeholder job) | — |']),
 ];
 
 for (const lane of lanes.filter((l) => l.mode === 'screenshots' && l.shots.length > 0)) {
@@ -130,11 +131,13 @@ lines.push(
   '',
   `<sub>Build <code>${escapeHtml(BUILD_ID)}</code> · <a href="${escapeHtml(
     WORKFLOW_URL
-  )}">workflow run</a> · Agent Sessions (Claude Code). An on-demand review, not a merge gate. Comment <code>/verify</code> to run it again.</sub>`
+  )}">workflow run</a> · Agent Sessions (Claude Code). ${process.env.REPORT_TITLE ? 'A user session on the released app.' : 'An on-demand review. Comment <code>/verify</code> to run it again.'}</sub>`
 );
 
 const payload = lines.join('\n');
 console.log(payload);
+spawnSync('set-output', ['verdict', overall], { stdio: 'inherit' });
+if (process.env.PAYLOAD_FILE) (await import('node:fs')).writeFileSync(process.env.PAYLOAD_FILE, payload);
 const result = spawnSync('set-output', ['payload', payload], { stdio: 'inherit' });
 if (result.status !== 0) {
   console.error('Could not set the payload output.');

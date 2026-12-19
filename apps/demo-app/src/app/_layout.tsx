@@ -1,5 +1,6 @@
 import { Observe, ObserveRoot } from "expo-observe";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import * as Updates from "expo-updates";
 
 import AppTabs from "@/components/app-tabs";
 import { ErrorFallback } from "@/components/error-fallback";
@@ -12,7 +13,11 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 // component stack), and Observe.reportError in catch blocks adds the
 // errors the app recovers from. A new error group in the field fires
 // .eas/workflows/observe-error.yml.
+// The environment is the build's update channel (preview, production,
+// release-loop), so each channel has its own errors and its own "new error"
+// trigger.
 Observe.configure({
+  environment: Updates.channel || undefined,
   integrations: { "expo-router": true },
 });
 

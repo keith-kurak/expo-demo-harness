@@ -40,10 +40,16 @@ if [ ! -s "$PATCH" ]; then
   exit 1
 fi
 
-git clone --depth 1 "$PUSH_URL" "$WORK_DIR"
+BASE_BRANCH=${BASE_BRANCH:-}
+if [ -n "$BASE_BRANCH" ]; then
+  git clone --depth 1 --branch "$BASE_BRANCH" "$PUSH_URL" "$WORK_DIR"
+else
+  git clone --depth 1 "$PUSH_URL" "$WORK_DIR"
+fi
+export BASE_BRANCH
 git -C "$WORK_DIR" remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 if ! git -C "$WORK_DIR" apply --index --whitespace=nowarn "$PATCH"; then
-  comment "The agent's change does not apply to the default branch. Comment /agent again to retry."
+  comment "The agent's change does not apply to the base branch. Comment /agent again to retry."
   exit 1
 fi
 
@@ -71,6 +77,10 @@ PR_URL=$(node "$GITHUB_HELPER" open-pull-request "$BRANCH" "$TITLE" /tmp/pull-re
 # No person has tried an agent's PR yet, so ask for the agent review at once.
 node "$GITHUB_HELPER" copy-demo-labels "$ISSUE_NUMBER" "${PR_URL##*/}"
 node "$GITHUB_HELPER" add-label "${PR_URL##*/}" agent-verify
+# In the release loop, the fix merges and ships when both agents pass.
+if [ "$BASE_BRANCH" = main-demo-release-loop ]; then
+  node "$GITHUB_HELPER" add-label "${PR_URL##*/}" auto-merge
+fi
 
 printf '## Issue to PR (Agent Session)\n\nThe agent opened %s.\n' "$PR_URL" > /tmp/comment.md
 node "$GITHUB_HELPER" comment "$ISSUE_NUMBER" /tmp/comment.md

@@ -1,11 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
-/** Derive runtime version from major.minor (patch is for OTA updates). */
-function runtimeVersion(version: string): string {
-  const [major, minor] = version.split(".");
-  return `${major}.${minor}.0`;
-}
-
 type Variant = "local" | "develop" | "production";
 const variant = (process.env.APP_VARIANT ?? "local") as Variant;
 
@@ -40,6 +34,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: androidForeground,
       },
     },
-    runtimeVersion: runtimeVersion(config.version!),
+    // An update reaches a build only when the runtime version (the app
+    // version) matches. The ship workflow also checks the fingerprint: if the
+    // native code changed, it makes a new build instead of an update.
+    runtimeVersion: { policy: "appVersion" },
   };
 };

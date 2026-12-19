@@ -62,6 +62,10 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "release-loop": {
+      "extends": "preview",
+      "channel": "release-loop"
     }
   }
 }
