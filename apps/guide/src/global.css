@@ -32,6 +32,12 @@
   }
 }
 * { box-sizing: border-box; }
+/* Expo Router's default web HTML adds `body { overflow: hidden }` and a flex
+   #root for React Native ScrollViews. This guide uses plain DOM elements, so
+   the window must scroll. */
+html, body, #root { height: auto !important; }
+body { overflow: auto !important; }
+#root { display: block !important; }
 html, body, #root { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
 body { font-size: 15px; line-height: 1.55; }
 a { color: var(--accent); text-decoration: none; }
