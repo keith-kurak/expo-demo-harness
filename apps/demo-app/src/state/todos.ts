@@ -33,6 +33,9 @@ let loadedPreset: SeedPreset = activePreset;
 let nextId = 0;
 const listeners = new Set<() => void>();
 
+/** Tasks checked in this session, newest last, for "Undo last check". */
+let checkHistory: { id: string; title: string }[] = [];
+
 function emit() {
   for (const listener of listeners) listener();
 }
@@ -75,6 +78,7 @@ export function toggleTodo(id: string, done: boolean) {
   const openBefore = todos.filter((todo) => !todo.done).length;
   const target = todos.find((todo) => todo.id === id);
   if (!target || target.done === done) return;
+  if (done) checkHistory = [...checkHistory, { id, title: target.title }];
   update(
     todos.map((todo) =>
       todo.id === id
@@ -88,6 +92,28 @@ export function toggleTodo(id: string, done: boolean) {
   if (done && openBefore === 1) {
     Observe.logEvent("todo.all_done", { attributes: { total: todos.length } });
   }
+}
+
+/** Unchecks the task that was checked last. */
+export function undoLastCheck() {
+  const last = checkHistory[checkHistory.length - 1];
+  if (!last) return;
+  const task = todos.find((todo) => todo.id === last.id);
+  if (!task) {
+    throw new Error(`Cannot undo "${last.title}": the task is not in the list`);
+  }
+  checkHistory = checkHistory.slice(0, -1);
+  toggleTodo(task.id, false);
+  Observe.logEvent("todo.undone", { attributes: { id: task.id } });
+}
+
+/** True when "Undo last check" has a task to uncheck. */
+export function useCanUndo() {
+  return useSyncExternalStore(
+    subscribe,
+    () => checkHistory.length > 0,
+    () => false,
+  );
 }
 
 /** Removes a single task for good. */
