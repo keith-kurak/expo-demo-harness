@@ -45,6 +45,17 @@ export default function Evergreen() {
             recent data.
           </li>
           <li>
+            The release loop runs by itself after the refresh opens its PR:{' '}
+            <a href={fileUrl('.eas/workflows/release-loop-ship.yml')} target="_blank" rel="noreferrer">
+              <b>release-loop-ship.yml</b>
+            </a>{' '}
+            on each merge into <code>main-demo-release-loop</code>, and{' '}
+            <a href={fileUrl('.eas/workflows/observe-error.yml')} target="_blank" rel="noreferrer">
+              <b>observe-error.yml</b>
+            </a>{' '}
+            when Expo Observe sees a new error group in the <code>release-loop</code> environment.
+          </li>
+          <li>
             <a href={fileUrl('.eas/workflows/health-check.yml')} target="_blank" rel="noreferrer">
               <b>health-check.yml</b>
             </a>{' '}
@@ -64,7 +75,8 @@ export default function Evergreen() {
             <code>apps/demo-app</code>.
           </li>
           <li>
-            Refresh one demo: add <code>-F demos=explore</code> or <code>-F demos=issue-to-pr</code>.
+            Refresh one demo: add <code>-F demos=explore</code>, <code>-F demos=issue-to-pr</code> or{' '}
+            <code>-F demos=release-loop</code>.
           </li>
           <li>
             Fresh Observe data: <code>eas workflow:run observe-traffic.yml --ref main</code>.

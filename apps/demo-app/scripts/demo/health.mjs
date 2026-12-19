@@ -60,6 +60,10 @@ const evidence = [
   { name: 'Issue to PR', label: 'demo:issue-to-pr', expect: /The agent opened/, issueOnly: true },
   { name: 'Agent verification', label: 'demo:issue-to-pr', expect: /Agent verification: (PASS|FAIL|INCONCLUSIVE)/, prOnly: true },
   { name: 'Observe traffic', label: 'demo:observe', expect: /Expo Observe: synthetic traffic/, issueOnly: true },
+  // The release loop: the newest issue is the Observe error, the newest PR is
+  // the agent's fix. Both results mean the whole loop ran.
+  { name: 'Release loop: Observe error to fix PR', label: 'demo:release-loop', expect: /The agent opened/, issueOnly: true },
+  { name: 'Release loop: fix shipped', label: 'demo:release-loop', expect: /Released to the release-loop channel/, prOnly: true },
 ];
 if (githubOk) {
   for (const item of evidence) {
