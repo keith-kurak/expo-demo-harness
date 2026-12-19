@@ -6,11 +6,18 @@ import { Alert, StyleSheet } from "react-native";
 import { FormAction } from "@/components/form-action";
 import { TaskRow } from "@/components/task-row";
 import { BrandColor } from "@/constants/theme";
-import { clearCompleted, toggleTodo, useTodos } from "@/state/todos";
+import {
+  clearCompleted,
+  toggleTodo,
+  undoLastCheck,
+  useCanUndo,
+  useTodos,
+} from "@/state/todos";
 
 export default function DoneScreen() {
   const { markInteractive } = useObserve();
   const { completed } = useTodos();
+  const canUndo = useCanUndo();
 
   useEffect(() => {
     markInteractive();
@@ -53,6 +60,12 @@ export default function DoneScreen() {
             </Text>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
+
+        {canUndo ? (
+          <FieldGroup.Section>
+            <FormAction label="Undo last check" onPress={undoLastCheck} />
+          </FieldGroup.Section>
+        ) : null}
 
         {completed.length > 0 ? (
           <FieldGroup.Section>
