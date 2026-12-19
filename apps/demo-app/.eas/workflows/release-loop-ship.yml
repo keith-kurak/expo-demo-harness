@@ -37,7 +37,8 @@ jobs:
           MESSAGE=$(git log -1 --format=%s)
           PR=$(printf '%s' "$MESSAGE" | sed -n 's/^Merge pull request #\([0-9]*\).*/\1/p')
           echo "Last commit: $MESSAGE (PR: ${PR:-none})"
-          set-output pr "$PR"
+          # set-output needs a value: "none" when the push is not a merged PR.
+          set-output pr "${PR:-none}"
           set-output message "$MESSAGE"
 
   fingerprint:
@@ -90,7 +91,7 @@ jobs:
     name: A user tries the released app
     needs: [plan]
     after: [get_build, update, build_ios]
-    if: ${{ needs.plan.outputs.pr && (after.update.status == 'success' || after.build_ios.status == 'success') }}
+    if: ${{ needs.plan.outputs.pr != 'none' && (after.update.status == 'success' || after.build_ios.status == 'success') }}
     type: agent
     params:
       agent_kind: claude-code
