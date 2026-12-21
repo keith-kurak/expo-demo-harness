@@ -1,9 +1,10 @@
 import { Link, useRouter } from 'expo-router';
 import Head from 'expo-router/head';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { DemoCard } from '@/components/demo-card';
 import { Inline } from '@/components/markdown';
+import { ScreenShare } from '@/components/screen-share';
 import { REPORT_PATTERN, StepVisual } from '@/components/visuals';
 import { EXPO_PROJECT, fileUrl, getApp, type Compare, type Demo, type Step, type Upkeep } from '@/demos';
 import { findComment, findRun, timeAgo, type Evidence } from '@/lib/github';
@@ -51,6 +52,8 @@ export function Walkthrough(props: WalkthroughProps) {
   const total = entries.length;
   const step = Math.min(Math.max(props.step, 0), total - 1);
   const go = (n: number) => router.setParams({ step: String(n) });
+  const [share, setShare] = useFlag('guide:screen-share');
+  const [autoplay, setAutoplay] = useFlag('guide:auto-play');
 
   // Arrow keys move through the steps while presenting.
   useEffect(() => {
@@ -58,10 +61,13 @@ export function Walkthrough(props: WalkthroughProps) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'ArrowRight' && step < total - 1) router.setParams({ step: String(step + 1) });
       if (e.key === 'ArrowLeft' && step > 0) router.setParams({ step: String(step - 1) });
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 's') setShare(!share);
+      if (e.key === 'a') setAutoplay(!autoplay);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step, total, router]);
+  }, [step, total, router, share, setShare, autoplay, setAutoplay]);
 
   const current = entries[step];
   let counter = 0;
@@ -99,7 +105,7 @@ export function Walkthrough(props: WalkthroughProps) {
             ];
           })}
         </ol>
-        <p className="hint">Use ← and → to move between steps.</p>
+        <Settings share={share} setShare={setShare} autoplay={autoplay} setAutoplay={setAutoplay} />
       </aside>
 
       <section className="stage">
@@ -114,6 +120,11 @@ export function Walkthrough(props: WalkthroughProps) {
           <UpkeepView upkeep={props.upkeep} />
         ) : (
           <StepView
+            key={step}
+            share={share}
+            autoAdvance={autoplay && entries[step + 1]?.kind === 'step'}
+            onNext={step < total - 1 ? () => go(step + 1) : undefined}
+            nextTitle={step < total - 1 ? entries[step + 1].title : undefined}
             step={props.flows[current.flow].demo.steps[current.index]}
             label={
               grouped
@@ -283,15 +294,120 @@ function LastRun({ evidence }: { evidence: ReturnType<typeof mergeEvidence> }) {
   );
 }
 
-function StepView({ step, label, evidence }: { step: Step; label: string; evidence?: Evidence }) {
+// Presenter settings: screen share and auto-play. Both are off until the
+// presenter turns them on, and the choice is kept for the next visit.
+const flagListeners = new Set<() => void>();
+const flagFallback = new Map<string, boolean>();
+function readFlag(key: string) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return flagFallback.get(key) ?? false;
+  }
+}
+function useFlag(key: string) {
+  const value = useSyncExternalStore(
+    (on) => {
+      flagListeners.add(on);
+      return () => flagListeners.delete(on);
+    },
+    () => readFlag(key),
+    () => false,
+  );
+  const set = useCallback(
+    (on: boolean) => {
+      flagFallback.set(key, on);
+      try {
+        localStorage.setItem(key, on ? '1' : '0');
+      } catch {}
+      flagListeners.forEach((l) => l());
+    },
+    [key],
+  );
+  return [value, set] as const;
+}
+
+function Switch({ checked, onChange, title, note, disabled }: { checked: boolean; onChange: (on: boolean) => void; title: string; note: string; disabled?: boolean }) {
+  return (
+    <label className={`share-toggle ${disabled ? 'disabled' : ''}`}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch" aria-hidden />
+      <span>
+        {title}
+        <span className="muted">{note}</span>
+      </span>
+    </label>
+  );
+}
+
+// A small gear in the lower right of the side pane. The switches stay out of
+// sight, so the page looks clean when it is shown on a call.
+function Settings({ share, setShare, autoplay, setAutoplay }: { share: boolean; setShare: (on: boolean) => void; autoplay: boolean; setAutoplay: (on: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  return (
+    <div className="settings" ref={ref}>
+      {open ? (
+        <div className="settings-panel" role="dialog" aria-label="Presenter settings">
+          <Switch checked={share} onChange={setShare} title="Screen share" note="Caret presents each step on a call" />
+          <Switch
+            checked={autoplay}
+            onChange={setAutoplay}
+            disabled={!share}
+            title="Auto-play"
+            note="Go to the next step when Caret finishes"
+          />
+          <p className="hint">← and → move between steps. S: screen share. A: auto-play. Space: pause.</p>
+        </div>
+      ) : null}
+      <button className="settings-button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Presenter settings" title="Presenter settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function StepView({
+  step,
+  label,
+  evidence,
+  share,
+  autoAdvance,
+  onNext,
+  nextTitle,
+}: {
+  step: Step;
+  label: string;
+  evidence?: Evidence;
+  share?: boolean;
+  autoAdvance?: boolean;
+  onNext?: () => void;
+  nextTitle?: string;
+}) {
+  const [speaking, setSpeaking] = useState<number | null>(null);
   return (
     <div className="step">
       <div className="step-num">{label}</div>
       <h2>{step.title}</h2>
-      <div className="step-grid">
+      <div className={`step-grid ${share ? 'sharing' : ''}`}>
         <div className="step-text">
           {step.body.map((p, i) => (
-            <p key={i}>
+            <p key={i} className={share && speaking === i ? 'speaking' : ''}>
               <Inline text={p} />
             </p>
           ))}
@@ -310,7 +426,11 @@ function StepView({ step, label, evidence }: { step: Step; label: string; eviden
           ) : null}
           <StepLinks step={step} evidence={evidence} />
         </div>
-        <StepVisual visual={step.visual} evidence={evidence} />
+        {share ? (
+          <ScreenShare step={step} evidence={evidence} onBeat={setSpeaking} onNext={onNext} nextTitle={nextTitle} autoAdvance={autoAdvance} />
+        ) : (
+          <StepVisual visual={step.visual} evidence={evidence} />
+        )}
       </div>
     </div>
   );
