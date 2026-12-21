@@ -11,12 +11,11 @@ import { formatDay } from "@/utils/time";
 
 /** A sortable key for the day a task was completed, such as "2026-12-19". */
 function dayKey(timestamp: number) {
-  // toLocaleDateString() gives "12/19/2026".
-  const label = new Date(timestamp).toLocaleDateString();
-  const match = label.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!match) throw new Error(`Unexpected date format: "${label}"`);
-  const [, month, day, year] = match;
-  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  // Use date parts, not toLocaleDateString(): its format depends on the locale.
+  const date = new Date(timestamp);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 /** Completed tasks in one section per day, newest day first. */
