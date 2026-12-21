@@ -1,12 +1,48 @@
 import { FieldGroup, Host, ListItem, Text } from "@expo/ui";
-import { useObserve } from "expo-observe";
+import { ObserveErrorBoundary, useObserve } from "expo-observe";
 import { useEffect } from "react";
 import { Alert, StyleSheet } from "react-native";
 
 import { FormAction } from "@/components/form-action";
 import { TaskRow } from "@/components/task-row";
 import { BrandColor } from "@/constants/theme";
-import { clearCompleted, toggleTodo, useTodos } from "@/state/todos";
+import { clearCompleted, toggleTodo, useTodos, type Todo } from "@/state/todos";
+import { formatDay } from "@/utils/time";
+
+/** A sortable key for the day a task was completed, such as "2026-12-19". */
+function dayKey(timestamp: number) {
+  // toLocaleDateString() gives "12/19/2026".
+  const label = new Date(timestamp).toLocaleDateString();
+  const match = label.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) throw new Error(`Unexpected date format: "${label}"`);
+  const [, month, day, year] = match;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+/** Completed tasks in one section per day, newest day first. */
+function CompletedByDay({ completed }: { completed: Todo[] }) {
+  const days = new Map<string, Todo[]>();
+  for (const todo of completed) {
+    const key = dayKey(todo.completedAt ?? 0);
+    days.set(key, [...(days.get(key) ?? []), todo]);
+  }
+  const sorted = [...days.entries()].sort(([a], [b]) => b.localeCompare(a));
+
+  return (
+    <>
+      {sorted.map(([key, todos]) => (
+        <FieldGroup.Section
+          key={key}
+          title={formatDay(todos[0].completedAt ?? 0)}
+        >
+          {todos.map((todo) => (
+            <TaskRow key={todo.id} todo={todo} showDate onToggle={toggleTodo} />
+          ))}
+        </FieldGroup.Section>
+      ))}
+    </>
+  );
+}
 
 export default function DoneScreen() {
   const { markInteractive } = useObserve();
@@ -31,34 +67,34 @@ export default function DoneScreen() {
   return (
     <Host style={styles.host} seedColor={BrandColor} useViewportSizeMeasurement>
       <FieldGroup>
-        <FieldGroup.Section title="Completed">
-          {completed.length === 0 ? (
+        {completed.length === 0 ? (
+          <FieldGroup.Section title="Completed">
             <ListItem>
               <Text>Nothing completed yet.</Text>
             </ListItem>
-          ) : (
-            completed.map((todo) => (
-              <TaskRow
-                key={todo.id}
-                todo={todo}
-                showDate
-                onToggle={toggleTodo}
-              />
-            ))
-          )}
-          <FieldGroup.SectionFooter>
-            <Text>
-              Every task you check appears here, newest first. Uncheck one to
-              move it back to To do.
-            </Text>
-          </FieldGroup.SectionFooter>
-        </FieldGroup.Section>
+          </FieldGroup.Section>
+        ) : (
+          <ObserveErrorBoundary
+            fallback={
+              <FieldGroup.Section title="Completed">
+                <ListItem>
+                  <Text>Your completed tasks could not be shown.</Text>
+                </ListItem>
+              </FieldGroup.Section>
+            }
+          >
+            <CompletedByDay completed={completed} />
+          </ObserveErrorBoundary>
+        )}
 
         {completed.length > 0 ? (
           <FieldGroup.Section>
             <FormAction label="Clear history" destructive onPress={clear} />
             <FieldGroup.SectionFooter>
-              <Text>Clearing history removes completed tasks for good.</Text>
+              <Text>
+                Completed tasks are grouped by day. Uncheck one to move it back
+                to To do. Clearing history removes them for good.
+              </Text>
             </FieldGroup.SectionFooter>
           </FieldGroup.Section>
         ) : null}
