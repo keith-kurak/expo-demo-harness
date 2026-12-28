@@ -31,7 +31,7 @@ export default function DoneScreen() {
   return (
     <Host style={styles.host} seedColor={BrandColor} useViewportSizeMeasurement>
       <FieldGroup>
-        <FieldGroup.Section title="Completed">
+        <FieldGroup.Section title="Finished">
           {completed.length === 0 ? (
             <ListItem>
               <Text>Nothing completed yet.</Text>
@@ -48,8 +48,7 @@ export default function DoneScreen() {
           )}
           <FieldGroup.SectionFooter>
             <Text>
-              Every task you check appears here, newest first. Uncheck one to
-              move it back to To do.
+              Checked tasks land here, newest first.
             </Text>
           </FieldGroup.SectionFooter>
         </FieldGroup.Section>
